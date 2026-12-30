@@ -34,7 +34,7 @@ assert.equal(await a.evaluate(() => document.body.classList.contains('guest')), 
 const docs = await a.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs), of = c => docs.filter(d => d[0] === c && d[2]);
 assert.equal(of('questions').length, 20); assert.equal(of('sessions').length, 1); assert.equal(of('sessions')[0][2].items.filter(i => !i.retry).length, 5); assert.equal(of('sources').length, 1);
 assert.ok(!(await dbs(a)).includes('study:guest')); assert.equal(await a.evaluate(() => localStorage.getItem('study-guest')), null); await shot(a, 'moved'); console.log('ok  signing in to a new account moves the answers there');
-const a2 = await person(); await a2.goto(U); await login(a2, email); await a2.waitForSelector('#go'); await a2.goto(U + '#bank'); await a2.waitForFunction(() => /20 questions/.test(document.querySelector('main').innerText)); console.log('ok  and they show on another device');
+const a2 = await person(); await a2.goto(U); await login(a2, email); await a2.waitForSelector('#go'); await a2.goto(U + '#bank'); await a2.waitForFunction(() => /3,?092 questions/.test(document.querySelector('main').innerText)); console.log('ok  and they show on another device');
 
 const c = await person(); await start(c); await answer(c, 2); await login(c, email); await c.waitForFunction(() => /weren't added/.test(document.querySelector('#toast').textContent)); await c.waitForTimeout(1200);
 assert.equal((await c.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs)).filter(d => d[0] === 'sessions' && d[2]).length, 1); assert.ok((await dbs(c)).includes('study:guest')); console.log('ok  an account already in use is left alone, and the guest answers stay');

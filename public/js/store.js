@@ -233,12 +233,12 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
     get: (coll, id) => tx(['docs'], 'readonly', s => reqP(s('docs').get(key(coll, id)))).then(x => x || null),
     async put(coll, doc) { await write([[coll, doc.id, JSON.parse(JSON.stringify(doc))]]); soon(); },
     // Gives back the item as it is now saved, or null if it is gone. A field given as undefined is removed.
-    async patch(coll, id, fields) {
+    async patch(coll, id, fields, initial) {
       const k = key(coll, id), names = Object.keys(fields);
       const doc = await tx(['docs', 'outbox'], 'readwrite', async s => {
-        const old = await reqP(s('docs').get(k)); if (!old) return null;
-        const now = JSON.parse(JSON.stringify(overlay(old, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)), names)));
-        const held = await reqP(s('outbox').get(k)), before = held ? fieldsOf(held) : []; // a whole item already waiting stays whole
+        const old = await reqP(s('docs').get(k)); if (!old && !initial) return null;
+        const now = JSON.parse(JSON.stringify(overlay(old || initial, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)), names)));
+        const held = await reqP(s('outbox').get(k)), before = held ? fieldsOf(held) : old ? [] : null; // a whole item already waiting stays whole
         s('docs').put(now, k); s('outbox').put(withFields(newStamp(), before && [...new Set([...before, ...names])]), k);
         return now;
       });

@@ -12,11 +12,23 @@ const login = (p, email) => p.evaluate(async email => {
 const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/y-${n}.png`, fullPage: true }); };
 const play = async (p, key) => { for (let i = 0; i < 10; i++) { await p.click(`.choice[data-k=${key}]`); if (i === 4) { await p.reload(); await p.waitForSelector('.choice.picked'); assert.match(await p.innerText('.qhead'), /5 of 10/); } await p.click('#next'); } await p.waitForSelector('.scores'); };
 
-const a = await person(); await a.goto(U); await login(a, `sam${t}@example.com`); await a.reload(); await a.waitForSelector('#sample'); await shot(a, 'empty');
-await a.click('#sample'); await a.waitForSelector('.choice'); assert.match(await a.innerText('.qhead'), /1 of 10/); await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSelector('#why'); assert.match(await a.innerText('#why'), /Why it's right/); console.log('ok  sample questions, one click from an empty account');
-await a.goto(U + '#progress'); await a.waitForSelector('#gaps').catch(() => {}); await shot(a, 'progress');
-await a.goto(U + '#import'); await a.click('[data-rmsrc]'); await a.click('[data-rmsrc]'); await a.waitForFunction(() => /No sources yet/.test(document.querySelector('main').innerText)); console.log('ok  removed again');
-
+const a = await person(); await a.goto(U);
+assert.equal(await a.evaluate(async () => (await fetch('/api/bank')).status), 401);
+await login(a, 'sam'+t+'@example.com');
+await a.goto(U + '#bank'); await a.reload();
+const count = async page => {
+  await page.waitForSelector('.qsum');
+  assert.match(await page.innerText('#blist > p:first-child'), /3,?072 questions/);
+};
+await count(a);
+await a.click('.qsum');
+assert.equal(await a.locator('.e-del').count(), 0);
+await a.fill('.e-note', 'my own note'); await a.click('.e-save');
+await a.reload(); await count(a); await a.click('.qsum');
+assert.equal(await a.inputValue('.e-note'), 'my own note');
+await a.goto(U + '#practice'); await a.click('#go'); await a.waitForSelector('.choice');
+await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSelector('#why');
+console.log('ok  built-in questions, note saved and practice works');
 await a.goto(U + '#challenge'); await a.fill('#nick', 'Sam'); await a.click('#make'); await a.waitForSelector('#play'); await shot(a, 'challenge'); await a.click('#play'); await shot(a, 'play'); await play(a, 'A');
 const code = await a.evaluate(async () => (await (await fetch('/api/challenges')).json()).list[0].code);
 const z = await person(); await z.goto(`${U}?c=${code}`); await z.waitForSelector('.signin'); assert.match(await z.innerText('.signin'), /friend sent you a challenge/); await shot(z, 'invited');

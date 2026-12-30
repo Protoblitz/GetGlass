@@ -42,7 +42,7 @@ export function askSignIn() {
 }
 
 function signInPage(done) {
-  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice for the DECA marketing exam with practice exams you already have.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice with 3,072 questions and explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
     <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p></section>`;
   const say = t => { const m = $('#signmsg'); if (m) m.textContent = t; };
   (async () => {

@@ -1,5 +1,6 @@
 // The whole API. Every route except signing in needs a login, and study data is always
 // read and written under the signed-in person's own email.
+import { readFile } from 'node:fs/promises';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
 import { sha256, newToken, googleEmail, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS } from './auth.js';
@@ -80,6 +81,10 @@ async function board(code, me) {
 // ---- Routes. `open` ones work without a login; `admin` ones need the site owner. ----
 const routes = {
   'GET /me': { open: true, async run({ me }) { return { me: me ? publicMe(me) : null }; } },
+
+  'GET /bank': { async run() {
+    return readFile(new URL('./bank.json.gz', import.meta.url));
+  } },
 
   // What the sign-in button needs. The one-time code ties Google's answer to this browser.
   'GET /signin': { open: true, async run({ res }) {
@@ -241,7 +246,15 @@ const routes = {
 };
 
 export default async function handler(req, res) {
-  const send = (status, data) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'private, no-store'); res.end(JSON.stringify(data)); };
+  const send = (status, data) => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (Buffer.isBuffer(data)) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.end(data);
+    } else res.end(JSON.stringify(data));
+  };
   try {
     const url = new URL(req.url, 'http://localhost');
     const route = routes[`${req.method} ${url.pathname.replace(/^\/api/, '')}`];

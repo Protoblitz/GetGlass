@@ -35,7 +35,7 @@ after(async () => { server.close(); await closePool(); });
 
 test('nothing opens without a login', { skip }, async () => {
   const x = client();
-  for (const [m, p] of [['GET', '/docs'], ['POST', '/docs'], ['GET', '/members'], ['POST', '/members/unblock'], ['POST', '/members/block']]) assert.equal((await x(m, p, m === 'POST' ? {} : undefined)).status, 401, p);
+  for (const [m, p] of [['GET', '/bank'], ['GET', '/docs'], ['POST', '/docs'], ['GET', '/members'], ['POST', '/members/unblock'], ['POST', '/members/block']]) assert.equal((await x(m, p, m === 'POST' ? {} : undefined)).status, 401, p);
   assert.equal((await x('GET', '/me')).me, null);
   assert.equal((await x('GET', '/nope')).status, 404);
 });

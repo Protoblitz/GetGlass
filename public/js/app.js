@@ -18,6 +18,7 @@ import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeCards } from './cards.js';
 import { makeChallenge, linkCode } from './challenge.js';
 import { GUEST, isGuest, setGuest, moveGuest, followTabs, makeGuest } from './guest.js';
+import { loadLibrary, withLibrary } from './library.js';
 
 // Difficulty and topic estimates, fetched with the questions. Without them everything shows as not rated.
 let BASE = new Map(), RATINGS = BASE, MOVED = new Map(), TOPICS = new Map(); // BASE is Claude's estimate; RATINGS has your answers applied
@@ -32,7 +33,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const S = { me: null, store: null, questions: new Map(), sessions: new Map(), sources: new Map(), meta: { settings: { id: 'settings', level: 'Association' }, review: { id: 'review', dismissed: [] } }, loaded: false, practice: null, pending: [], hideNums: localStorage.getItem('study-nums') === 'hidden' };
 
 const PROV = {
-  verified: ['Verified by you', 'ok'], source: ['Key from imported file', 'ok'], user: ['Answer entered by you (unverified)', 'warn'],
+  verified: ['Verified by you', 'ok'], source: ['Exam answer key', 'ok'], user: ['Answer entered by you (unverified)', 'warn'],
   claude: ['Unofficial answer', 'warn'],
   'original-demo': ['Original practice question', 'demo'], missing: ['No answer key: not scored', 'bad'], conflict: ['Sources disagree: not scored', 'bad'],
 };
@@ -45,7 +46,7 @@ const ICON = {
   down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   flag: '<svg class="i" viewBox="0 0 18 20" aria-hidden="true"><path d="M3 19V2h12l-3 4.5 3 4.5H3"/></svg>',
 };
-const EXPL_PROV = { source: 'Explanation from imported file', user: 'Your note', 'original-demo': 'Written for this site', unofficial: 'Unofficial explanation' };
+const EXPL_PROV = { source: 'Explanation from exam', user: 'Your note', 'original-demo': 'Written for this site', unofficial: 'Unofficial explanation' };
 const IA_PROV = { source: 'from file', 'pi-code': 'from its PI code', predicted: 'estimate', user: 'set by you' };
 const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard', none: 'Not rated' };
 const LEVEL_NAME = { Association: 'State' };
@@ -117,6 +118,9 @@ function keepQuestion(q) {
   return true;
 }
 
+const included = { questions: new Map(), sources: new Map() };
+const fromLibrary = q => withLibrary(q, included.questions.get(q.id));
+
 async function boot() {
   renderLoading('Loading…');
   S.me = await getMe();
@@ -126,9 +130,23 @@ async function boot() {
   try {
     S.store = await openStore(S.me.email, { onStatus: showStatus, onRemote: applyRemote, onWait: renderLoading, patience: away ? 0 : 4000, local: guest });
     if (!guest && isGuest()) was = await moveGuest(S.store);
-    const [qs, ss, src, meta] = await Promise.all([...['questions', 'sessions', 'sources', 'meta'].map(c => S.store.all(c)), loadRatings()]);
-    applyTopicHints(qs, TOPICS);
-    qs.filter(keepQuestion).forEach(q => S.questions.set(q.id, q));
+    const [qs, ss, src, meta, library] = await Promise.all([
+      ...['questions', 'sessions', 'sources', 'meta'].map(c => S.store.all(c)),
+      guest ? null : loadLibrary(S.store, api),
+      loadRatings(),
+    ]);
+    if (library) {
+      for (const exam of library.sources) {
+        included.sources.set(exam.id, exam);
+        S.sources.set(exam.id, exam);
+      }
+      for (const q of library.questions) {
+        included.questions.set(q.id, q);
+        S.questions.set(q.id, structuredClone(q));
+      }
+    }
+    qs.filter(keepQuestion).forEach(q => S.questions.set(q.id, fromLibrary(q)));
+    applyTopicHints(questions(), TOPICS);
     ss.filter(soundSession).forEach(x => S.sessions.set(x.id, x));
     for (const x of sessions()) if (regrade(x, questions())) saveSession(x);
     src.filter(x => !RETIRED.has(x.id)).forEach(x => S.sources.set(x.id, x));
@@ -154,7 +172,10 @@ const early = []; // arrived while the page was still opening
 function applyRemote(list) {
   if (!S.loaded) { early.push(...list); return; }
   let moved = false; // the set on this page went on somewhere else
-  for (const [coll, id, doc] of list) {
+  for (const [coll, id, value] of list) {
+    const base = included[coll]?.get(id);
+    const doc = value ?? (base ? structuredClone(base) : null);
+    if (doc && coll === 'questions') fromLibrary(doc);
     if (coll === 'meta') { if (doc) S.meta[id] = id === 'glasses' ? joinGlasses(S.meta[id], doc) : { ...S.meta[id], ...doc }; else if (id.startsWith('test_')) delete S.meta[id]; continue; }
     const map = S[coll]; if (!map || doc && (coll === 'sessions' && !soundSession(doc) || coll === 'questions' && !keepQuestion(doc) || coll === 'sources' && RETIRED.has(id))) continue;
     const P = S.practice, cur = coll === 'sessions' && map.get(id);
@@ -204,7 +225,10 @@ function renderLoading(msg) { main.innerHTML = `<section class="band"><p class="
 function editQ(q, change) {
   const fields = { ...change, updatedAt: Date.now() };
   for (const [k, v] of Object.entries(fields)) if (v === undefined) delete q[k]; else q[k] = v;
-  return S.store.patch('questions', q.id, fields).then(doc => { if (doc) become(q, doc); return !!doc; }).catch(e => { toast('Not saved: ' + (e.message || e.code), true); return false; });
+  return S.store.patch('questions', q.id, fields, included.questions.get(q.id)).then(doc => {
+    if (doc) become(q, fromLibrary(doc));
+    return !!doc;
+  }).catch(e => { toast('Not saved: ' + (e.message || e.code), true); return false; });
 }
 // The open page holds on to its question, so new contents go into the same object.
 function become(q, doc) { applyTopicHints([doc], TOPICS); for (const k of Object.keys(q)) if (!(k in doc)) delete q[k]; Object.assign(q, doc); }
@@ -762,7 +786,7 @@ function viewBank() {
       <select id="bdi" aria-label="Difficulty">${diffOptions(questions(), BANK.diff)}</select>
       ${levelsHere().length ? `<select id="bex" aria-label="Exam level">${levelOptions(BANK.exam)}</select>` : ''}
       <select id="bst" aria-label="Show">
-        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['imported', 'My imports'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['imported', 'My imports'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <select id="bso" aria-label="Sort by">${[['area', 'Sort by topic'], ...(S.sources.size ? [['repeat', 'Sort by most repeated']] : []), ['weak', 'Sort by weakest first'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div></details>
@@ -890,6 +914,7 @@ function filterBank() {
       case 'notes': if (!q.notes) return false; break;
       case 'flagged': if (!q.flagged) return false; break;
       case 'estimated': if (q.iaProvenance !== 'predicted') return false; break;
+      case 'included': if (!included.questions.has(q.id)) return false; break;
       case 'imported': if (q.origin !== 'imported') return false; break;
     }
     if (words.length) {
@@ -937,7 +962,7 @@ function editorHTML(q, occ, attempts) {
     </div>
     <p class="muted small">Topic: ${q.ia ? esc(q.ia) + ' (' + esc(IA_PROV[q.iaProvenance] || 'source unknown') + ')' : 'not set'}. Answer: ${esc(provOf(q)[0])}.</p>
     <label class="lbl">My note<textarea class="e-note" rows="2">${esc(q.notes || '')}</textarea></label>
-    <p class="row"><button class="btn small primary e-save">Save changes</button>${fam.length ? '' : ''}<button class="btn small ghost e-del">Delete question</button></p>
+    <p class="row"><button class="btn small primary e-save">Save changes</button>${included.questions.has(q.id) ? '' : '<button class="btn small ghost e-del">Delete question</button>'}</p>
     <h4>Appearances (${occ.length})</h4>
     <ul class="occ">${occ.map(o => `<li>${esc(o.exam || srcName(o.sourceId))}${o.year ? ' · ' + esc(o.year) : ''}${o.level ? ' · ' + esc(o.level) : ''}${o.number != null ? ' · #' + esc(o.number) : ''}${o.answer ? ' · key ' + esc(o.answer) : ''}</li>`).join('')}</ul>
     ${fam.length ? `<h4>Same family (${fam.length})</h4><ul class="occ">${fam.map(f => `<li>${esc(f.stem.slice(0, 120))} <button class="link e-unlink" data-id="${esc(f.id)}">Unlink</button></li>`).join('')}</ul>` : ''}
@@ -1069,11 +1094,11 @@ async function extract(file, onProgress) {
 }
 
 function viewImport() {
-  const srcs = [...S.sources.values()].sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
+  const srcs = [...S.sources.values()].filter(x => x.origin !== 'included').sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
   main.innerHTML = `
   <section class="band"><div class="wrap">
-    <h1>Import exams you have</h1>
-    <p class="lead">Pick all your exam files and answer keys at once. You only do this one time, and only you can see them.</p>
+    <h1>Import your own exams</h1>
+    <p class="lead">Glass Bound includes 3,072 practice questions. Add any extra exams and answer keys here. Only you can see your imports.</p>
     ${questions().some(scorable) ? '<p><a class="btn primary" href="#today">Start studying</a></p>' : ''}
     <div class="grid2">
       <div class="panel">
@@ -1089,8 +1114,8 @@ function viewImport() {
     </div>
     ${noteHTML()}
     <div id="pending"></div>
-    <h2>Sources</h2>
-    ${srcs.length ? `<ul class="srcs">${srcs.map(srcHTML).join('')}</ul>` : `<p class="empty">No sources yet. </p>`}
+    <h2>Your imports</h2>
+    ${srcs.length ? `<ul class="srcs">${srcs.map(srcHTML).join('')}</ul>` : `<p class="empty">No personal imports yet.</p>`}
   </div></section>`;
   const f = $('#files');
   f.onchange = () => { const l = [...f.files]; f.value = ''; handleFiles(l); }; // cleared so the same file can be picked again
@@ -1134,7 +1159,7 @@ async function restoreBackup(d) {
     if (coll === 'questions') applyTopicHints(list, TOPICS);
     fileNote(`Restoring ${coll}…`);
     const errs = await putMany(S.store, coll, list); if (errs.length) throw new Error(errs[0].error);
-    list.forEach(x => map.set(x.id, x)); n += list.length;
+    list.forEach(x => map.set(x.id, coll === 'questions' ? fromLibrary(x) : x)); n += list.length;
   }
   for (const m of d.meta || []) if (m && m.id) { S.meta[m.id] = m.id === 'glasses' ? joinGlasses(S.meta.glasses, m) : m; await saveMeta(S.meta[m.id]); }
   const err = await S.store.settle((k, t) => fileNote(`Saving to your account: ${k} of ${t}. Keep this tab open.`));
@@ -1224,7 +1249,7 @@ function addPending(p) { const g = guessMeta(p.name); S.pending.push({ pid: 'p' 
 function drawPending() {
   const box = $('#pending'); if (!box) return;
   const ready = S.pending.filter(p => !p.busy && !p.isKey && (p.records || []).length);
-  const srcList = [...S.sources.values()].filter(x => x.origin !== 'demo');
+  const srcList = [...S.sources.values()].filter(x => x.origin === 'imported');
   box.innerHTML = (ready.length > 1 ? `<div class="panel pend all"><p class="row between"><span><b>${ready.length} files ready</b> · ${ready.reduce((n, p) => n + p.records.length, 0)} questions. Check the names and years below, then import them together.</span><button class="btn primary" id="import-all">Import all</button></p></div>` : '') + S.pending.map(p => {
     if (p.busy) return `<div class="panel pend"><b>${esc(p.name)}</b><p class="muted">${esc(p.busy)}</p></div>`;
     if (p.isKey) {
@@ -1261,7 +1286,7 @@ function drawPending() {
   box.querySelectorAll('.pend[data-pid]').forEach(el => {
     const p = S.pending.find(x => x.pid === el.dataset.pid);
     el.querySelector('.m-x').onclick = () => { S.pending = S.pending.filter(x => x !== p); drawPending(); };
-    const ka = el.querySelector('.k-all'); if (ka) ka.onclick = () => { ka.disabled = true; applyKeyFile(p, null, matchImported(questions(), [...S.sources.values()].filter(x => x.origin !== 'demo').map(x => x.id), p.keys)); };
+    const ka = el.querySelector('.k-all'); if (ka) ka.onclick = () => { ka.disabled = true; applyKeyFile(p, null, matchImported(questions(), [...S.sources.values()].filter(x => x.origin === 'imported').map(x => x.id), p.keys)); };
     if (p.isKey) { el.querySelector('.k-go').onclick = () => applyKeyFile(p, el.querySelector('.k-src').value); return; }
     // keep typed metadata when the list redraws
     el.querySelectorAll('input,select').forEach(i => i.onchange = () => Object.assign(p, metaOf(el)));
@@ -1366,9 +1391,11 @@ async function removeSource(id) {
   for (const q of questions()) {
     if (!(q.occurrences || []).some(o => o.sourceId === id)) continue;
     q.occurrences = q.occurrences.filter(o => o.sourceId !== id);
+    fromLibrary(q);
     if (!q.occurrences.length) { removed.push(q.id); S.questions.delete(q.id); } else changed.push(q);
   }
-  S.sources.delete(id);
+  if (included.sources.has(id)) S.sources.set(id, included.sources.get(id));
+  else S.sources.delete(id);
   await putMany(S.store, 'questions', changed);
   await S.store.delMany('questions', removed);
   await S.store.del('sources', id).catch(() => {});
@@ -1447,7 +1474,7 @@ function viewData() {
     </div>
     <div class="panel">
       <h2>Back up</h2>
-      <p>A backup file holds your questions, sources, attempts and notes. Keep it private: it contains your study materials.</p>
+      <p>A backup holds your imports, edits, attempts and notes. The built-in questions load automatically when you sign in. Keep it private: it contains your study materials.</p>
       <p class="row"><button class="btn primary" id="export">Download backup</button><button class="btn" id="copy">Copy backup</button></p>
       <textarea id="exp-out" rows="4" hidden readonly aria-label="Backup data"></textarea>
     </div>
@@ -1480,7 +1507,7 @@ function viewData() {
     await forgetHere();
   };
   offlineReady().then(ok => { const el = $('#offline-state'); if (el) el.innerHTML = ok ? `<b>Ready.</b> This device can open Glass Bound without internet.` : 'Not ready on this device yet. Stay online for a minute, then come back to this page. Private windows can\'t do this.'; });
-  const dump = async () => JSON.stringify({ app: 'deca-rms-prep', version: 1, exportedAt: new Date().toString(), data: { questions: questions(), sessions: sessions(), sources: [...S.sources.values()], meta: Object.values(S.meta) } });
+  const dump = async () => JSON.stringify({ app: 'deca-rms-prep', version: 1, exportedAt: new Date().toString(), data: { questions: (await S.store.all('questions')).filter(keepQuestion), sessions: sessions(), sources: [...S.sources.values()].filter(x => x.origin !== 'included'), meta: Object.values(S.meta) } });
   $('#export').onclick = async () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([await dump()], { type: 'application/json' })); a.download = `study-backup-${localISO()}.json`; a.click();
