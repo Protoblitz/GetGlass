@@ -2,6 +2,7 @@
 import { configureTestDatabase } from '../scripts/test-db.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 const skip = !configureTestDatabase() && 'run with sh scripts/testdb.sh npm test';
 process.env.ADMIN_EMAIL = 'Owner@Example.com'; process.env.GOOGLE_CLIENT_ID = 'test-client'; process.env.QUOTA_BYTES = '200000'; process.env.JOIN_PER_DAY = '10';
 const { server } = await import('../scripts/dev.js');
@@ -102,7 +103,7 @@ test('other sites cannot use your login', { skip }, async () => {
   assert.equal((await amy('POST', '/docs', { puts: [] }, { 'content-type': 'text/plain' })).status, 415);
 });
 
-test('blocking signs the person out at once and unblocking keeps their data; deleting data leaves them blocked', { skip }, async () => {
+test('blocking signs the person out at once and unblocking keeps their data; deleting data leaves them blocked', { skip }, async t => {
   await owner('POST', '/members/block', { email: 'ben@example.com' });
   assert.equal((await ben('GET', '/docs')).status, 401);
   assert.equal((await google(ben, 'ben@example.com')).status, 403);
@@ -111,7 +112,19 @@ test('blocking signs the person out at once and unblocking keeps their data; del
   assert.ok((await ben('GET', '/docs')).docs.length > 0);
   assert.equal((await owner('POST', '/members/block', { email: 'owner@example.com' })).status, 400);
   const cat = client('10.0.0.4'); await google(cat, 'cat@example.com'); await cat('POST', '/docs', { puts: [['meta', { id: 'c' }]] });
-  await owner('POST', '/members/delete', { email: 'cat@example.com' });
+  // Interrupt deletion after the saved work has been removed, before cleanup finishes.
+  const query = pg.Client.prototype.query;
+  const failure = t.mock.method(pg.Client.prototype, 'query', function (sql, ...args) {
+    if (typeof sql === 'string' && sql.startsWith('delete from plays ')) throw new Error('simulated interruption');
+    return query.call(this, sql, ...args);
+  });
+  try {
+    assert.equal((await owner('POST', '/members/delete', { email: 'cat@example.com' })).status, 500);
+  } finally { failure.mock.restore(); }
+  const saved = await cat('GET', '/docs');
+  assert.equal(saved.status, 200);
+  assert.equal(saved.docs.length, 1);
+  assert.equal((await owner('POST', '/members/delete', { email: 'cat@example.com' })).status, 200);
   assert.equal((await google(cat, 'cat@example.com')).status, 403);
   await owner('POST', '/members/unblock', { email: 'cat@example.com' });
   assert.equal((await google(cat, 'cat@example.com')).status, 200); assert.equal((await cat('GET', '/docs')).docs.length, 0);

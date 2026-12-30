@@ -1,8 +1,9 @@
 // Plays through Learning mode in a real browser. Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/learning.browser.js
+import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const U = process.env.BASE || 'http://localhost:3457/', OUT = process.env.OUT, me = `learn${Date.now()}@example.com`, errors = [];
+const U = localSite(), OUT = process.env.OUT, me = `learn${Date.now()}@example.com`, errors = [];
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }), p = await c.newPage();
 p.on('pageerror', e => { errors.push(e.message); console.log('page error', e.stack); }); p.setDefaultTimeout(8000);
 const shot = async n => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };

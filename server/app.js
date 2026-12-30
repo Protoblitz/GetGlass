@@ -229,8 +229,10 @@ const routes = {
   'POST /members/block': { admin: true, async run({ body, me }) {
     const email = cleanEmail(body.email);
     if (email === me.email) throw new Http(400, 'You can\'t block yourself.');
-    await query('update members set active = false where email = $1', [email]);
-    await query('delete from logins where email = $1', [email]);
+    await tx(async c => {
+      await c.query('update members set active = false where email = $1', [email]);
+      await c.query('delete from logins where email = $1', [email]);
+    });
     return { ok: true };
   } },
 
@@ -238,9 +240,11 @@ const routes = {
     const email = cleanEmail(body.email);
     if (email === me.email) throw new Http(400, 'You can\'t delete yourself.');
     // The empty blocked entry stays, or they could simply sign in again.
-    await query('update members set active = false where email = $1', [email]);
-    await query('delete from logins where email = $1', [email]);
-    for (const t of ['docs', 'plays', 'challenges']) await query(`delete from ${t} where email = $1`, [email]);
+    await tx(async c => {
+      await c.query('update members set active = false where email = $1', [email]);
+      await c.query('delete from logins where email = $1', [email]);
+      for (const t of ['docs', 'plays', 'challenges']) await c.query(`delete from ${t} where email = $1`, [email]);
+    });
     return { ok: true };
   } },
 };

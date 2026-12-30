@@ -1,9 +1,10 @@
 // Guest mode: samples without an account, kept in this browser, moved into a new account and not into one already in use.
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/guest.browser.js
+import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const U = process.env.BASE || 'http://localhost:3457/', OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
+const U = localSite(), OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
 const person = async (w = 1280, h = 900, scheme = 'light') => {
   const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack));
   p.calls = []; p.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) p.calls.push(`${r.method()} ${u.pathname}`); });

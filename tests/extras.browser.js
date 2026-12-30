@@ -1,10 +1,11 @@
 // Mock exam, pacing, changed answers, weak skills and key terms in a real browser.
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/extras.browser.js
+import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { IAS } from '../public/js/model.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const U = process.env.BASE || 'http://localhost:3457/', OUT = process.env.OUT, me = `extras${Date.now()}@example.com`, errors = [];
+const U = localSite(), OUT = process.env.OUT, me = `extras${Date.now()}@example.com`, errors = [];
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage();
 p.on('pageerror', e => errors.push(e.stack)); p.setDefaultTimeout(8000);
 p.on('console', m => m.type() === 'error' && console.log(m.text()));

@@ -4,6 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { extname, normalize, join } from 'node:path';
 import handler from '../server/app.js';
+import { configureTestDatabase } from './test-db.js';
+const inheritedDatabase = Boolean(process.env.DATABASE_URL);
+if (!configureTestDatabase() && inheritedDatabase) {
+  throw new Error('Local development ignores DATABASE_URL. Unset it for guest mode or run sh scripts/testdb.sh npm run dev');
+}
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const headers = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url))).headers[0].headers;
 export const server = createServer(async (req, res) => {
