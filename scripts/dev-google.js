@@ -2,8 +2,10 @@
 // /fake-google?email=…&nonce=… returns a signed answer the local server accepts.
 import { generateKeyPair, SignJWT } from 'jose';
 import { useKeysForTests } from '../server/auth.js';
-import { server } from './dev.js';
+import { configureTestDatabase } from './test-db.js';
 if (process.env.VERCEL) throw new Error('Never run this on the real site.');
+if (!configureTestDatabase()) throw new Error('Start with sh scripts/testdb.sh node scripts/dev-google.js');
+const { server } = await import('./dev.js');
 process.env.GOOGLE_CLIENT_ID = 'local-test';
 const { publicKey, privateKey } = await generateKeyPair('RS256'); useKeysForTests(publicKey);
 const [app] = server.listeners('request'); server.removeAllListeners('request');
