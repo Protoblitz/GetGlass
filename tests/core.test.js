@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BLUEPRINTS, applyKeyToSource, mergeRecords, scorable, iaStats, homeStats, resumeAt, soundSession, recommend, pickQuestions, annotateAttempts, allAttempts, linkFamily, fingerprints, iaFromPI, matchIA, daysBetween, phases, estAccuracy, difficulty, fits, predictAreas, applyClaudeAnswers, readAnswersFile, rescore, adjustRatings, applyTopicHints, poolFor, NO_TOPIC, standings, repeated, DUPLICATES } from '../public/js/model.js';
-import { parseExamText, parseCSV, parseRows, parseJSONQuestions, guessMeta } from '../public/js/parse.js';
+import { BLUEPRINTS, mergeRecords, scorable, iaStats, homeStats, resumeAt, soundSession, recommend, pickQuestions, annotateAttempts, allAttempts, linkFamily, fingerprints, iaFromPI, matchIA, daysBetween, phases, estAccuracy, difficulty, fits, predictAreas, adjustRatings, applyTopicHints, poolFor, NO_TOPIC, standings, repeated, DUPLICATES } from '../public/js/model.js';
 import { DEMO_QUESTIONS, DEMO_SOURCE } from './fixtures/demo-original.js';
-import { SAMPLE_IMPORT_TEXT } from './fixtures/sample.js';
 
 const rec = (n, stem, ch, answer, extra = {}) => ({ number: n, stem, choices: ch.map((t, i) => ({ key: 'ABCD'[i], text: t })), answer, ...extra });
 const src = id => ({ id, name: id, exam: id });
@@ -20,58 +18,7 @@ test('demo set: 24 original questions, all scorable, all with an area', () => {
   assert.ok(qs.every(scorable)); assert.ok(qs.every(q => q.ia && q.answerStatus === 'original-demo' && q.origin === 'demo'));
 });
 
-test('parser: numbered questions, removes repeated headers, reads key with PI codes', () => {
-  const p = parseExamText(SAMPLE_IMPORT_TEXT);
-  assert.equal(p.records.length, 5);
-  assert.deepEqual(p.records.map(r => r.answer), ['A', 'D', 'A', null, 'A']);
-  assert.equal(p.records[0].pi, 'PR:003');
-  assert.equal(p.records[4].choices.length, 2);
-  assert.ok(!p.records.some(r => /ORIGINAL SAMPLE/.test(r.stem + r.choices.map(c => c.text).join(''))));
-});
-
-test('parser: inline answers, explanations, multi-line stems and one-line choices', () => {
-  const t = `1. Which is a
-long question?
-A. One B. Two C. Three D. Four
-Answer: C
-Explanation: Because three.
-2) Second?
-a) w
-b) x
-c) y
-d) z
-Correct answer - b`;
-  const p = parseExamText(t);
-  assert.equal(p.records.length, 2);
-  assert.equal(p.records[0].stem, 'Which is a long question?');
-  assert.deepEqual(p.records[0].choices.map(c => c.text), ['One', 'Two', 'Three', 'Four']);
-  assert.equal(p.records[0].answer, 'C');
-  assert.match(p.records[0].explanation, /Because three/);
-  assert.equal(p.records[1].answer, 'B');
-});
-
-test('parser: answer key restarting at 1 without a KEY header, and a key table', () => {
-  const qs = Array.from({ length: 6 }, (_, i) => `${i + 1}. Q${i + 1} text\nA. a${i}\nB. b${i}\nC. c${i}\nD. d${i}`).join('\n');
-  const p = parseExamText(qs + '\n1. B\nRationale one.\n2. C\n3. A 4. D 5. B 6. C');
-  assert.deepEqual(p.records.map(r => r.answer), ['B', 'C', 'A', 'D', 'B', 'C']);
-  assert.match(p.records[0].explanation, /Rationale one/);
-});
-
-test('parser never invents a key', () => {
-  const p = parseExamText('1. Q?\nA. a\nB. b\nC. c\nD. d');
-  assert.equal(p.records[0].answer, null);
-});
-
-test('CSV/JSON rows: header mapping and answer given as choice text', () => {
-  const rows = parseCSV('Question,A,B,C,D,Correct Answer,Instructional Area\n"Price, with comma?",x,y,z,w,y,Pricing\n');
-  const r = parseRows(rows).records[0];
-  assert.equal(r.stem, 'Price, with comma?'); assert.equal(r.answer, 'B'); assert.equal(r.ia, 'Pricing');
-  const j = parseJSONQuestions({ questions: [{ question: 'Q', choices: ['a', 'b', 'c', 'd'], answer: 'd' }] }).records[0];
-  assert.equal(j.answer, 'D');
-  assert.equal(parseRows([['foo', 'bar']]).records.length, 0);
-});
-
-test('dedupe: exact, reordered (answer remapped), re-import is idempotent', () => {
+test('dedupe: exact, reordered (answer remapped), repeating a merge leaves the same questions', () => {
   const a = mergeRecords([], [rec(1, 'What is X?', ['p', 'q', 'r', 's'], 'B')], src('s1'), 1);
   let bank = bankOf(a);
   const b = mergeRecords(bank, [rec(7, 'What is  x?', ['p', 'q', 'r', 's'], 'B'), rec(8, 'What is X?', ['s', 'q', 'p', 'r'], 'B')], src('s2'), 2);
@@ -173,100 +120,9 @@ test('dates and phases', () => {
   assert.equal(p.length, 5); assert.equal(p[0].startDay, 0); assert.equal(p[4].endDay, 63);
 });
 
-test('guessMeta reads year and level from file names', () => {
-  assert.deepEqual(guessMeta('2023 ICDC Marketing Exam.pdf'), { exam: '2023 ICDC Marketing Exam', year: '2023', level: 'ICDC' });
-  assert.equal(guessMeta('district 2021.pdf').level, 'District');
-});
-
 test('fingerprints ignore case, spacing, punctuation and choice order', () => {
   const a = fingerprints(rec(1, 'What is X?', ['a', 'b', 'c', 'd'])), b = fingerprints(rec(1, 'what is  x', ['d', 'c', 'B', 'a']));
   assert.equal(a.fp, b.fp); assert.notEqual(a.orderSig, b.orderSig);
-});
-
-test('two-column choices (A C B D order), cover pages and repeated blocks are handled', () => {
-  const t = `Test 1234
-MARKETING CLUSTER EXAM
-1
-1. First question about pricing
-A. alpha. C. gamma.
-B. beta. D. delta.
-2. Second question
-A. one
-C. three
-B. two
-D. four
-3. Third question
-A. a3
-B. b3
-C. c3
-D. d3
-4. Fourth
-A. a4
-B. b4
-C. c4
-D. d4
-2. Second question
-A. one
-C. three
-B. two
-D. four
-5. Fifth
-A. a5
-B. b5
-C. c5
-D. d5
-6. Sixth
-A. a6
-B. b6
-C. c6
-D. last choice
-Marketing Cluster Exam
-RMS – Retail Merchandising Series Event
-CAUTION: Posting these materials on a website is a copyright violation.
-KEY
-Test 1234
-MARKETING CLUSTER EXAM
-1. C
-Gamma. Rationale text.
-SOURCE: PI:002 Explain factors affecting pricing decisions
-SOURCE: Some textbook,
-continued reference.
-2
-2. B
-Two. Rationale.
-SOURCE: CM:001`;
-  const p = parseExamText(t);
-  assert.equal(p.records.length, 6);
-  assert.deepEqual(p.records[0].choices.map(c => c.key + c.text), ['Aalpha.', 'Bbeta.', 'Cgamma.', 'Ddelta.']);
-  assert.deepEqual(p.records[1].choices.map(c => c.text), ['one', 'two', 'three', 'four']);
-  assert.equal(p.records[3].choices[3].text, 'd4'); // repeated block skipped, not glued on
-  assert.equal(p.records[5].choices[3].text, 'last choice'); // cover text not glued on
-  assert.equal(p.records[0].answer, 'C'); assert.equal(p.records[0].pi, 'PI:002');
-  assert.equal(p.records[0].piText, 'Explain factors affecting pricing decisions');
-  assert.equal(p.records[0].explanation, 'Gamma. Rationale text.');
-  assert.deepEqual(p.records[0].refs, ['Some textbook, continued reference.']);
-  assert.equal(p.records[1].pi, 'CM:001'); assert.equal(p.testNumber, '1234');
-});
-
-test('key-only file parses to keys, and applies to a separately imported exam (with reordered occurrence)', () => {
-  const keyFile = parseExamText('KEY\nTest Number 1062\n1. D\nRegulated. Because.\nSOURCE: BL:071\n2. A\nAlpha.');
-  assert.equal(keyFile.records.length, 0); assert.equal(keyFile.keyEntries, 2); assert.equal(keyFile.testNumber, '1062');
-  // existing bank: question 1 came first from another source in a different order
-  const other = mergeRecords([], [rec(9, 'Debtor creditor?', ['Regulated', 'Monitor', 'Compete', 'Standards'], 'A')], src('s0'), 1);
-  const exam = mergeRecords(bankOf(other), [rec(1, 'Debtor creditor?', ['Monitor', 'Standards', 'Compete', 'Regulated'], null), rec(2, 'Q2?', ['a', 'b', 'c', 'd'], null)], src('s1'), 2);
-  const bank = bankOf(other, exam);
-  const { report } = applyKeyToSource(bank, 's1', keyFile.keys);
-  assert.equal(report.applied, 2); assert.equal(report.conflicts, 0);
-  const q1 = bank.find(q => q.stem === 'Debtor creditor?'); assert.equal(q1.answer, 'A'); // D in s1 order = "Regulated" = canonical A
-  const q2 = bank.find(q => q.stem === 'Q2?'); assert.equal(q2.answer, 'A'); assert.equal(q2.answerStatus, 'source'); assert.ok(scorable(q2));
-  assert.equal(q1.ia, 'Business Law');
-});
-
-test('multi-exam file: parts get labels', () => {
-  const one = n => Array.from({ length: 6 }, (_, i) => `${i + 1}. ${n} q${i}\nA. a\nB. b\nC. c\nD. d`).join('\n');
-  const p = parseExamText(`Test 1028\nMARKETING CLUSTER EXAM\n${one('x')}\n2010 HS ICDC\nMARKETING CLUSTER EXAM\n${one('y')}`);
-  assert.equal(p.records.length, 12);
-  assert.deepEqual(p.parts.map(x => x.label), ['Test 1028', '2010 HS ICDC']);
 });
 
 test('home page numbers: learned means solid, and weeks, topics and pace add up', () => {
@@ -394,30 +250,6 @@ test('first tries move ratings only with enough clear evidence, never a rating s
   assert.equal(run('hard', 12, 12).ratings.get('f20'), 'medium');
   assert.equal(run('hard', 12, 0).moved.size, 0); assert.equal(run('easy', 12, 12).moved.size, 0);
   assert.equal(run('medium', 12, 1).ratings.get('f20'), 'hard');
-});
-
-test("Claude's answers fill only unkeyed questions, and an official key replaces them", () => {
-  const ch = ['a1', 'b1', 'c1', 'd1'], made = (i, ans, c = ch) => rec(i, 'Made-up unkeyed item?', c, ans);
-  const q = bankOf(mergeRecords([], [made(1, null)], src('t')))[0], keyed = { ...q, id: 'k', answer: 'A', answerStatus: 'source' };
-  assert.ok(!scorable(q));
-  assert.deepEqual(applyClaudeAnswers([q, keyed], { [q.fp]: { answer: 'C1', unsure: true } }), [q]);
-  assert.deepEqual([q.answer, q.answerStatus, q.answerUnsure, scorable(q), keyed.answer], ['C', 'claude', true, true, 'A']);
-  assert.equal(applyClaudeAnswers([q], { [q.fp]: { answer: 'C1', unsure: true } }).length, 0);
-  assert.equal(applyClaudeAnswers([q], { [q.fp]: { answer: 'c1', yours: true } }).length, 1); assert.deepEqual([q.answerYours, q.answerUnsure], [true, false]);
-  const s = [{ id: 's', items: [{ qid: q.id, choice: 'B', correct: false }, { qid: q.id, choice: 'C', correct: true }] }];
-  const m = mergeRecords([q], [made(1, 'C', [...ch].reverse())], src('u')), after = [...m.changed.values()][0]; // C is b1 here
-  assert.deepEqual([after.answer, after.answerStatus, m.report.conflicts], ['B', 'source', 0]);
-  assert.equal(rescore(s, [after]).length, 1); assert.deepEqual(s[0].items.map(i => i.correct), [true, false]);
-  assert.equal(applyClaudeAnswers([after], { [q.fp]: { answer: 'c1' } }).length, 0, 'official key stays');
-});
-
-test('the private answers file is recognised by its contents, and its reading copy is never an answer key', () => {
-  const ok = JSON.stringify({ app: 'glass-bound-answers', answers: { x: { answer: 'A' } } });
-  assert.deepEqual(readAnswersFile('\uFEFF' + ok), { answers: { x: { answer: 'A' } } });
-  assert.ok(readAnswersFile(ok.slice(0, -5)).problem);
-  assert.ok(readAnswersFile("# Claude's answers to the 246 questions\n\n1. A").problem);
-  assert.ok(readAnswersFile('# 246 questions without an answer key\n').problem);
-  for (const t of ['1. A\n2. B', '{"questions":[]}', '{"app":"deca-rms-prep","data":{}}', '']) assert.equal(readAnswersFile(t), null);
 });
 
 test('a mix can name several topics and difficulties, stays inside a list, and never repeats what the set already had', () => {
