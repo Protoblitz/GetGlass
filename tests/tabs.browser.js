@@ -1,10 +1,11 @@
 // Two tabs of one browser, and two devices, change the same question: nothing either one saved is lost (audit G-02). Also the
 // notice on answers that aren't official, and the choice on Progress (G-05).
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/tabs.browser.js
+import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const U = process.env.BASE || 'http://localhost:3457/', OUT = process.env.OUT, me = `tabs${Date.now()}@example.com`, errors = [];
+const U = localSite(), OUT = process.env.OUT, me = `tabs${Date.now()}@example.com`, errors = [];
 const b = await chromium.launch();
 const signIn = p => p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
