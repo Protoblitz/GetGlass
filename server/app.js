@@ -1,0 +1,268 @@
+// The whole API. Every route except signing in needs a login, and study data is always
+// read and written under the signed-in person's own email.
+import { randomInt } from 'node:crypto';
+import { ensureSchema, query, tx } from './db.js';
+import { sha256, newToken, googleEmail, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS } from './auth.js';
+import { OWN } from '../public/js/samples.js';
+
+const COLLS = new Set(['questions', 'sessions', 'sources', 'meta']);
+const MAX_BODY = 4_000_000;       // Vercel refuses bodies over 4.5 MB
+const MAX_DOC = 400_000;
+// Anyone with a Google account can join, and the free database holds 1 GB for everyone together. So each
+// person gets a share, joining stops while there is still room, and heavy traffic is capped per person.
+const QUOTA = Number(process.env.QUOTA_BYTES) || 15_000_000, OWNER_QUOTA = Number(process.env.QUOTA_BYTES) || 60_000_000;
+const JOIN_UNTIL = Number(process.env.JOIN_UNTIL_BYTES) || 700_000_000, BIG_SAVES_UNTIL = 850_000_000;
+const JOIN_PER_DAY = Number(process.env.JOIN_PER_DAY) || 100, BIG = 100_000, KB_PER_HOUR = 60_000;
+const PAGE = 1000;
+
+class Http extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+async function readBody(req) {
+  let raw;
+  if (req.body !== undefined) { // Vercel has already read it
+    if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+    raw = String(req.body || '');
+  } else {
+    const parts = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > MAX_BODY) throw new Http(413, 'That is too much to save at once.'); parts.push(c); }
+    raw = Buffer.concat(parts).toString('utf8');
+  }
+  const body = raw ? JSON.parse(raw) : {};
+  return body && typeof body === 'object' ? body : {};
+}
+
+const cleanEmail = v => {
+  const e = String(v || '').trim().toLowerCase();
+  if (e.length > 200 || !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) throw new Http(400, 'That email address doesn\'t look right.');
+  return e;
+};
+async function limit(key, max, minutes, say = 'Too many tries. Wait 15 minutes and try again.', by = 1) {
+  const { rows } = await query(
+    `insert into attempts (key, n, reset_at) values ($1, $3, now() + make_interval(mins => $2))
+     on conflict (key) do update set
+       n = case when attempts.reset_at < now() then $3 else attempts.n + $3 end,
+       reset_at = case when attempts.reset_at < now() then now() + make_interval(mins => $2) else attempts.reset_at end
+     returning n`, [sha256(key), minutes, by]);
+  if (rows[0].n > max) throw new Http(429, say);
+}
+const traffic = async (me, bytes) => { if (!me.is_admin && bytes > BIG) await limit('traffic:' + me.email, KB_PER_HOUR, 60, 'That\'s a lot of data at once. Try again in an hour.', Math.ceil(bytes / 1000)); };
+const stored = async () => Number((await query('select pg_database_size(current_database()) as n')).rows[0].n);
+const ipOf = req => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+
+async function signIn(res, email) {
+  const t = newToken();
+  await query('delete from logins where expires_at < now()');
+  await query('delete from attempts where reset_at < now()');
+  await query('insert into logins (token_hash, email, expires_at) values ($1, $2, now() + make_interval(days => $3))', [sha256(t), email, LOGIN_DAYS]);
+  res.setHeader('Set-Cookie', [cookie(LOGIN, t, LOGIN_DAYS * 86400), cookie(NONCE, '', 0)]);
+}
+async function whoIs(req) {
+  const t = readCookie(req.headers.cookie, LOGIN);
+  if (!t) return null;
+  const { rows } = await query(
+    `select m.email, m.is_admin, m.last_seen from logins l join members m using (email)
+     where l.token_hash = $1 and l.expires_at > now() and m.active`, [sha256(t)]);
+  const me = rows[0] || null;
+  if (me && (!me.last_seen || Date.now() - me.last_seen.getTime() > 3600e3)) await query('update members set last_seen = now() where email = $1', [me.email]);
+  return me;
+}
+const publicMe = m => ({ email: m.email, admin: m.is_admin });
+
+const GONE = 'This challenge isn\'t there any more. Ask your friend for a new one.';
+const nickname = v => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 20).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
+// Other people's scores show only once you have played, and their emails never do.
+async function board(code, me) {
+  const { rows: [c] } = await query('select * from challenges where code = $1', [String(code || '')]); if (!c) throw new Http(404, GONE);
+  const { rows } = await query('select email, name, score, answers from plays where code = $1 order by score desc, at', [c.code]), mine = rows.find(r => r.email === me.email);
+  return { code: c.code, by: c.name, yours: c.email === me.email, ids: c.ids, players: rows.length, mine: mine ? mine.score : null, ...(mine && { answers: mine.answers, scores: rows.map(r => ({ name: r.name, score: r.score, you: r === mine })) }) };
+}
+
+// ---- Routes. `open` ones work without a login; `admin` ones need the site owner. ----
+const routes = {
+  'GET /me': { open: true, async run({ me }) { return { me: me ? publicMe(me) : null }; } },
+
+  // What the sign-in button needs. The one-time code ties Google's answer to this browser.
+  'GET /signin': { open: true, async run({ res }) {
+    const nonce = newToken();
+    res.setHeader('Set-Cookie', cookie(NONCE, nonce, 86400));
+    return { clientId: process.env.GOOGLE_CLIENT_ID || null, nonce: sha256(nonce) };
+  } },
+
+  'POST /login': { open: true, async run({ req, res, body }) {
+    await limit(`ip:${ipOf(req)}`, 60, 15);
+    const email = await googleEmail(body.credential, readCookie(req.headers.cookie, NONCE));
+    if (!email) throw new Http(401, 'Google sign-in didn\'t go through. Reload the page and try again.');
+    // Anyone can join; the owner can block someone afterwards.
+    const find = () => query('select email, is_admin, active from members where inbox = $1', [sameInbox(email)]);
+    let { rows } = await find();
+    if (!rows[0]) {
+      if (await stored() > JOIN_UNTIL) throw new Http(403, 'Glass Bound is full right now, so new people can\'t join yet.');
+      await limit('joined today', JOIN_PER_DAY, 1440, 'A lot of new people joined today. Try again tomorrow.');
+      await query('insert into members (email, inbox) values ($1, $2) on conflict (inbox) do nothing', [cleanEmail(email), sameInbox(email)]);
+      ({ rows } = await find());
+    }
+    if (!rows[0]?.active) throw new Http(403, `${email} can't use this site. Try a different Google account.`);
+    await signIn(res, rows[0].email);
+    return { me: publicMe(rows[0]) };
+  } },
+
+  'POST /logout': { open: true, async run({ req, res }) {
+    const t = readCookie(req.headers.cookie, LOGIN);
+    if (t) await query('delete from logins where token_hash = $1', [sha256(t)]);
+    res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
+    return { ok: true };
+  } },
+
+  // Everything of yours that changed after `since`, in order. Deleted items come back with body null.
+  'GET /docs': { async run({ url, me }) {
+    const since = /^\d{1,18}$/.test(url.searchParams.get('since') || '') ? url.searchParams.get('since') : '0';
+    // Pages are cut by size as well as count, because Vercel refuses responses over 4.5 MB.
+    const { rows } = await query(
+      `select * from (
+         select coll, id, body, seq, bytes, sum(bytes) over (order by seq) as run, count(*) over () as n
+         from (select * from docs where email = $1 and seq > $2 order by seq limit ${PAGE}) p
+       ) q where run - bytes < 3000000 order by seq`, [me.email, since]);
+    await traffic(me, rows.reduce((n, r) => n + r.bytes, 0));
+    const n = rows.length ? Number(rows[0].n) : 0;
+    return { docs: rows.map(r => [r.coll, r.id, r.body]), seq: n ? String(rows[rows.length - 1].seq) : since, more: n === PAGE || rows.length < n };
+  } },
+
+  // Save many items at once: {puts: [[coll, doc]], dels: [[coll, id]]}
+  'POST /docs': { async run({ body, me }) {
+    const rows = new Map();
+    const add = (coll, id, text) => {
+      if (!COLLS.has(coll) || typeof id !== 'string' || !id || id.length > 200) throw new Http(400, 'Unknown kind of item.');
+      if (text && text.length > MAX_DOC) throw new Http(413, 'One of these items is too large to save.');
+      rows.set(coll + '\n' + id, { coll, id, text });
+    };
+    const pairs = v => { const l = Array.isArray(v) ? v : []; if (!l.every(Array.isArray)) throw new Http(400, 'That request could not be read.'); return l; };
+    for (const [coll, id] of pairs(body.dels)) add(coll, id, null);
+    // Some PDFs contain NUL characters or broken emoji, which Postgres can't store in JSON.
+    const clean = (k, v) => typeof v === 'string' ? v.replaceAll('\0', '').toWellFormed() : v;
+    for (const [coll, doc] of pairs(body.puts)) add(coll, doc?.id, JSON.stringify(doc, clean));
+    const list = [...rows.values()];
+    if (!list.length) return { saved: 0, kept: [] };
+    if (list.length > 5000) throw new Http(413, 'That is too much to save at once.');
+    const incoming = list.reduce((n, r) => n + (r.text ? Buffer.byteLength(r.text) : 0), 0);
+    await traffic(me, incoming);
+    if (!me.is_admin && incoming > BIG && await stored() > BIG_SAVES_UNTIL) throw new Http(507, 'The site is almost full, so it can\'t take new imports right now. Your answers still save.');
+    return tx(async c => {
+      // One save at a time per person, so `seq` order is also the order saves became visible.
+      await c.query('select pg_advisory_xact_lock(72420, hashtext($1))', [me.email]);
+      const use = await c.query('select coalesce(sum(bytes), 0)::bigint as n from docs where email = $1', [me.email]);
+      if (incoming && Number(use.rows[0].n) + incoming > (me.is_admin ? OWNER_QUOTA : QUOTA)) throw new Http(507, 'Your account is full. Remove a source you no longer need, then try again.');
+      const last = async () => String((await c.query('select coalesce(max(seq), 0) as s from docs where email = $1', [me.email])).rows[0].s);
+      const prev = await last();
+      const { rows: done } = await c.query(
+        `insert into docs (email, coll, id, body, bytes, seq)
+         select $1, t.coll, t.id, t.body::jsonb, coalesce(octet_length(t.body), 0), nextval('docs_seq_no')
+         from unnest($2::text[], $3::text[], $4::text[]) as t(coll, id, body)
+         on conflict (email, coll, id) do update set body = excluded.body, bytes = excluded.bytes, seq = excluded.seq
+         -- An old tab must not wipe answers that another device already added to the same practice set.
+         where not (docs.coll = 'sessions' and excluded.body is not null and docs.body is not null
+           and jsonb_array_length(case jsonb_typeof(docs.body->'items') when 'array' then docs.body->'items' else '[]' end)
+             > jsonb_array_length(case jsonb_typeof(excluded.body->'items') when 'array' then excluded.body->'items' else '[]' end))
+         returning coll, id`,
+        [me.email, list.map(r => r.coll), list.map(r => r.id), list.map(r => r.text)]);
+      const ok = new Set(done.map(r => r.coll + '\n' + r.id));
+      const lost = list.filter(r => !ok.has(r.coll + '\n' + r.id));
+      const kept = lost.length ? (await c.query('select coll, id, body from docs where email = $1 and coll = $2 and id = any($3)', [me.email, 'sessions', lost.map(r => r.id)])).rows : [];
+      // prev and seq let a device that was up to date skip downloading its own save.
+      return { saved: done.length, prev, seq: await last(), kept: kept.map(r => [r.coll, r.id, r.body]) };
+    });
+  } },
+
+  // ---- Friend challenges: ten of the site's own questions, the same for everyone with the link. Kept for 60 days. ----
+  'POST /challenge': { async run({ body, me }) {
+    const name = nickname(body.name);
+    await limit('challenge:' + me.email, 20, 1440, 'That\'s a lot of challenges for one day. Try again tomorrow.');
+    await query(`delete from challenges where at < now() - interval '60 days'`);
+    const ids = OWN.map(q => q.id); for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    const code = newToken().slice(0, 12);
+    await query('insert into challenges (code, email, name, ids) values ($1, $2, $3, $4)', [code, me.email, name, ids.slice(0, 10)]);
+    return { code };
+  } },
+  'GET /challenge': { async run({ url, me }) { return board(url.searchParams.get('c'), me); } },
+  'GET /challenges': { async run({ me }) {
+    const { rows } = await query(`select c.code, c.name, c.at, c.email = $1 as yours, p.score, (select count(*)::int from plays x where x.code = c.code) as players
+      from challenges c left join plays p on p.code = c.code and p.email = $1 where c.email = $1 or p.email = $1 order by c.at desc limit 30`, [me.email]);
+    return { list: rows.map(r => ({ code: r.code, by: r.name, at: r.at, yours: r.yours, mine: r.score, players: r.players })) };
+  } },
+  'POST /challenge/play': { async run({ body, me }) {
+    const name = nickname(body.name), code = String(body.code || ''), { rows: [c] } = await query('select ids, (select count(*)::int from plays p where p.code = c.code) as n from challenges c where code = $1', [code]);
+    if (!c) throw new Http(404, GONE);
+    if (c.n >= 100) throw new Http(403, 'This challenge is full.');
+    const given = Object.fromEntries(c.ids.map(id => [id, /^[A-D]$/.test(body.answers?.[id]) ? body.answers[id] : '']));
+    const score = c.ids.filter(id => OWN.find(q => q.id === id)?.answer === given[id]).length;
+    await query('insert into plays (code, email, name, score, answers) values ($1, $2, $3, $4, $5) on conflict do nothing', [code, me.email, name, score, given]); // the first try counts
+    return board(code, me);
+  } },
+
+  // Removes everything the site has about you, at once and for good. Signing in again later starts an empty account.
+  'POST /me/delete': { async run({ res, body, me }) {
+    if (me.is_admin) throw new Http(400, 'You run this site, so your account can\'t be deleted here.');
+    if (cleanEmail(body.email) !== me.email) throw new Http(400, 'That isn\'t the account you are signed in to.');
+    await query('delete from members where email = $1 and not is_admin', [me.email]); // the rest goes with it
+    res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
+    return { ok: true };
+  } },
+
+  'GET /members': { admin: true, async run() {
+    const { rows } = await query(
+      `select m.email, m.is_admin, m.active, m.last_seen is not null as joined, m.last_seen,
+         (select count(*)::int from docs d where d.email = m.email and d.coll = 'sessions' and d.body is not null) as sessions,
+         (select coalesce(sum(bytes), 0)::bigint from docs d where d.email = m.email) as bytes
+       from members m order by m.is_admin desc, m.created_at, m.email`);
+    return { members: rows.map(r => ({ email: r.email, admin: r.is_admin, active: r.active, joined: r.joined, lastSeen: r.last_seen, sessions: r.sessions, bytes: Number(r.bytes) })) };
+  } },
+
+  'POST /members/unblock': { admin: true, async run({ body }) {
+    await query('update members set active = true where email = $1', [cleanEmail(body.email)]);
+    return { ok: true };
+  } },
+
+  'POST /members/block': { admin: true, async run({ body, me }) {
+    const email = cleanEmail(body.email);
+    if (email === me.email) throw new Http(400, 'You can\'t block yourself.');
+    await query('update members set active = false where email = $1', [email]);
+    await query('delete from logins where email = $1', [email]);
+    return { ok: true };
+  } },
+
+  'POST /members/delete': { admin: true, async run({ body, me }) {
+    const email = cleanEmail(body.email);
+    if (email === me.email) throw new Http(400, 'You can\'t delete yourself.');
+    // The empty blocked entry stays, or they could simply sign in again.
+    await query('update members set active = false where email = $1', [email]);
+    await query('delete from logins where email = $1', [email]);
+    for (const t of ['docs', 'plays', 'challenges']) await query(`delete from ${t} where email = $1`, [email]);
+    return { ok: true };
+  } },
+};
+
+export default async function handler(req, res) {
+  const send = (status, data) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'private, no-store'); res.end(JSON.stringify(data)); };
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const route = routes[`${req.method} ${url.pathname.replace(/^\/api/, '')}`];
+    if (!route) throw new Http(404, 'Not found.');
+    if (req.method !== 'GET') {
+      // Other sites can't post here with your login.
+      const origin = req.headers.origin, host = req.headers['x-forwarded-host'] || req.headers.host;
+      let same = false; try { same = new URL(origin).host === host; } catch { /* not a URL */ }
+      if (!same) throw new Http(403, 'Request refused.');
+      if (!/^application\/json/i.test(req.headers['content-type'] || '')) throw new Http(415, 'Send JSON.');
+    }
+    await ensureSchema();
+    const me = await whoIs(req);
+    if (!route.open && !me) throw new Http(401, 'Please sign in.');
+    if (route.admin && !me.is_admin) throw new Http(403, 'Only the site owner can do that.');
+    let body = {};
+    if (req.method !== 'GET') { try { body = await readBody(req); } catch (e) { throw e instanceof Http ? e : new Http(400, 'That request could not be read.'); } }
+    send(200, await route.run({ req, res, url, body, me }));
+  } catch (e) {
+    if (e instanceof Http) return send(e.status, { error: e.message });
+    console.error(e);
+    send(500, { error: 'Something went wrong on the server. Try again in a moment.' });
+  }
+}

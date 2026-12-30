@@ -1,0 +1,95 @@
+// Postgres access. One pool per server instance, and the tables are created on first use.
+import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
+import { sameInbox } from './auth.js';
+
+let pool = null, ready = null;
+
+const SCHEMA = `
+create table if not exists members (
+  email text primary key,
+  is_admin boolean not null default false,
+  active boolean not null default true,
+  inbox text not null unique, -- the email as Gmail compares it (see sameInbox)
+  created_at timestamptz not null default now(),
+  last_seen timestamptz
+);
+create table if not exists logins (
+  token_hash text primary key,
+  email text not null references members(email) on delete cascade,
+  expires_at timestamptz not null
+);
+create index if not exists logins_email on logins(email);
+create table if not exists docs (
+  email text not null references members(email) on delete cascade,
+  coll text not null,
+  id text not null,
+  body jsonb,
+  bytes integer not null default 0,
+  seq bigint not null,
+  primary key (email, coll, id)
+);
+create index if not exists docs_seq on docs(email, seq);
+create sequence if not exists docs_seq_no;
+create table if not exists attempts (
+  key text primary key,
+  n integer not null,
+  reset_at timestamptz not null
+);
+create table if not exists challenges (
+  code text primary key,
+  email text not null references members(email) on delete cascade,
+  name text not null,
+  ids text[] not null,
+  at timestamptz not null default now()
+);
+create table if not exists plays (
+  code text not null references challenges(code) on delete cascade,
+  email text not null references members(email) on delete cascade,
+  name text not null,
+  score integer not null,
+  answers jsonb not null,
+  at timestamptz not null default now(),
+  primary key (code, email)
+);`;
+
+export function getPool() {
+  if (!pool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) throw new Error('DATABASE_URL is not set');
+    pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 5000 });
+    attachDatabasePool(pool);
+  }
+  return pool;
+}
+
+export async function tx(fn) {
+  const c = await getPool().connect();
+  try {
+    await c.query('begin');
+    const r = await fn(c);
+    await c.query('commit');
+    return r;
+  } catch (e) {
+    await c.query('rollback').catch(() => {});
+    throw e;
+  } finally { c.release(); }
+}
+
+export function ensureSchema() {
+  if (!ready) ready = init().catch(e => { ready = null; throw e; });
+  return ready;
+}
+
+async function init() {
+  await tx(async c => {
+    await c.query('select pg_advisory_xact_lock(72419)');
+    await c.query(SCHEMA);
+    // The site owner comes from the hosting settings.
+    const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (email) await c.query(`insert into members (email, inbox, is_admin) values ($1, $2, true) on conflict (inbox) do update set is_admin = true, active = true`, [email, sameInbox(email)]);
+  });
+}
+
+export async function closePool() { const p = pool; pool = null; ready = null; if (p) await p.end(); }
+export const query = (text, params) => getPool().query(text, params);
