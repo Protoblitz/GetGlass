@@ -3,8 +3,8 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'nod
 import { createHash } from 'node:crypto';
 mkdirSync('public/vendor', { recursive: true });
 for (const [from, to] of [
-  ['pdfjs-dist/build/pdf.min.js', 'pdf.min.js'],
-  ['pdfjs-dist/build/pdf.worker.min.js', 'pdf.worker.min.js'],
+  ['pdfjs-dist/build/pdf.min.mjs', 'pdf.min.mjs'],
+  ['pdfjs-dist/build/pdf.worker.min.mjs', 'pdf.worker.min.mjs'],
   ['xlsx/dist/xlsx.full.min.js', 'xlsx.full.min.js'],
   ['@fontsource-variable/literata/files/literata-latin-wght-normal.woff2', 'literata.woff2'],
 ]) cpSync(`node_modules/${from}`, `public/vendor/${to}`);
