@@ -32,13 +32,13 @@ await a.click('#go'); await a.waitForSelector('.choice'); await answer(a, 2);
 
 const email = `gus${t}@example.com`; await login(a, email); await a.waitForFunction(() => /are in your account now/.test(document.querySelector('#toast').textContent));
 assert.equal(await a.evaluate(() => document.body.classList.contains('guest')), false); await a.waitForTimeout(1500);
-const docs = await a.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs), of = c => docs.filter(d => d[0] === c && d[2]);
+const docs = await a.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs), of = c => docs.filter(d => d[0] === c && d[2]);
 assert.equal(of('questions').length, 20); assert.equal(of('sessions').length, 1); assert.equal(of('sessions')[0][2].items.filter(i => !i.retry).length, 5); assert.equal(of('sources').length, 1);
 assert.ok(!(await dbs(a)).includes('study:guest')); assert.equal(await a.evaluate(() => localStorage.getItem('study-guest')), null); await shot(a, 'moved'); console.log('ok  signing in to a new account moves the answers there');
 const a2 = await person(); await a2.goto(U); await login(a2, email); await a2.waitForSelector('#go'); await a2.goto(U + '#bank'); await a2.waitForFunction(() => /3,?092 questions/.test(document.querySelector('main').innerText)); console.log('ok  and they show on another device');
 
 const c = await person(); await start(c); await answer(c, 2); await login(c, email); await c.waitForFunction(() => /weren't added/.test(document.querySelector('#toast').textContent)); await c.waitForTimeout(1200);
-assert.equal((await c.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs)).filter(d => d[0] === 'sessions' && d[2]).length, 1); assert.ok((await dbs(c)).includes('study:guest')); console.log('ok  an account already in use is left alone, and the guest answers stay');
+assert.equal((await c.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs)).filter(d => d[0] === 'sessions' && d[2]).length, 1); assert.ok((await dbs(c)).includes('study:guest')); console.log('ok  an account already in use is left alone, and the guest answers stay');
 
 // The page closes at the worst moments: while the answers are being written, and after that but before the guest copy is gone.
 for (const cut of ['writing', 'tidying']) {
@@ -51,7 +51,7 @@ for (const cut of ['writing', 'tidying']) {
   }, cut);
   await login(p, mail); await p.waitForFunction(() => sessionStorage.getItem('cut-done')); await p.waitForTimeout(500);
   await p.reload(); await p.waitForFunction(() => /are in your account now/.test(document.querySelector('#toast').textContent)); await p.waitForTimeout(1200);
-  const l = (await p.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs)).filter(d => d[2]);
+  const l = (await p.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs)).filter(d => d[2]);
   assert.equal(l.filter(d => d[0] === 'questions').length, 20, cut); assert.deepEqual(l.filter(d => d[0] === 'sessions').map(d => d[2].items.length), [2], cut); assert.ok(!(await dbs(p)).includes('study:guest'), cut);
   await other.waitForFunction(() => document.body.classList.contains('in') && !document.body.classList.contains('guest')); await p.context().close();
 }

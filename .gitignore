@@ -6,3 +6,4 @@ public/sw.js
 test-results/
 # The signed-in study bank is packaged locally for the server.
 /server/bank.json.gz
+/server/bank.key

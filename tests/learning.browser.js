@@ -7,7 +7,7 @@ const U = localSite(), OUT = process.env.OUT, me = `learn${Date.now()}@example.c
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }), p = await c.newPage();
 p.on('pageerror', e => { errors.push(e.message); console.log('page error', e.stack); }); p.setDefaultTimeout(8000);
 const shot = async n => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };
-const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs);
+const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs);
 const saved = async () => { await p.waitForTimeout(700); await p.waitForFunction(() => document.querySelector('#store-kind').textContent === 'Saved', null, { timeout: 30000 }); };
 await p.goto(U);
 await p.evaluate(async email => {
@@ -19,7 +19,7 @@ await p.evaluate(async () => {
   const T = ['Pricing', 'Promotion', 'Selling'], day = 864e5, at = Date.now() - 3 * day;
   const puts = Array.from({ length: 60 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which of these choices is the right one?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % 3] }]);
   puts.push(['sessions', { id: 's_old', mode: 'mixed', ia: null, n: 3, queue: ['q0', 'q1', 'q2'], idx: 3, startedAt: at, endedAt: at + 9, items: [['q0', 'A', null], ['q1', 'A', 'guess'], ['q2', 'B', null]].map(([qid, choice, confidence], i) => ({ qid, familyId: qid, choice, correct: choice === 'A', confidence, ms: 9, at: at + i })) }]);
-  const r = await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
+  const r = await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
 });
 const before = JSON.stringify((await docs()).find(d => d[1] === 's_old')[2]);
 await p.reload(); await p.waitForSelector('body.in');

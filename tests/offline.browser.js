@@ -38,7 +38,7 @@ const signIn = page => page.evaluate(async email => {
   const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) });
   if (!r.ok) throw new Error(await r.text());
 }, me);
-const server = page => page.evaluate(async () => { const r = await (await fetch('/api/docs?since=0')).json(); return r.docs; });
+const server = page => page.evaluate(async () => { const r = await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json(); return r.docs; });
 const answers = docs => docs.filter(d => d[0] === 'sessions' && d[2]).flatMap(d => d[2].items.map(i => i.at));
 const ready = page => page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
 const home = page => page.waitForSelector('body.in');
@@ -58,7 +58,7 @@ try {
   let [c, p] = await device();
   await p.evaluate(async () => { // 30 made-up questions
     const puts = Array.from({ length: 30 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'f' + i, stem: `Made-up question number ${i}?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: 'Pricing' }]);
-    const r = await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
+    const r = await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
   });
   await p.reload(); await home(p); await ready(p); await pill(p, 'Saved');
   const urls = await p.evaluate(async () => { const o = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) o.push(new URL(r.url).pathname); return o; });
