@@ -19,12 +19,12 @@ const open = async (p, hash) => { await p.goto(U + '#' + hash); await p.reload()
 const edit = async (p, id) => { await p.fill('#bq', 'number ' + id.slice(1) + ':'); await p.waitForTimeout(400); await p.click(`.qsum[data-id="${id}"]`); await p.waitForSelector('.qedit'); };
 
 const [ca, a] = await device();
-await a.evaluate(async () => {
+await a.evaluate(async email => {
   const more = i => i < 20 ? {} : i < 23 ? { answerStatus: 'claude' } : i < 26 ? { answerStatus: 'claude', answerUnsure: true } : {};
   const puts = Array.from({ length: 40 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which one is right?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: ['Pricing', 'Promotion', 'Selling'][i % 3], ...more(i) }]);
   const at = Date.now() - 4 * 864e5; puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 30, queue: Array.from({ length: 30 }, (_, i) => 'q' + i), idx: 30, startedAt: at, endedAt: at + 99, items: Array.from({ length: 30 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'A', correct: true, confidence: 'sure', ms: 9, at: at + i })) }]);
-  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
-});
+  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
+}, me);
 await open(a, 'bank'); await saved(a);
 const a2 = watch(await ca.newPage()); await open(a2, 'bank');
 

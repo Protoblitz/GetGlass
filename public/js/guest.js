@@ -43,7 +43,7 @@ export const followTabs = () => addEventListener('storage', e => { if (e.key ===
 export function makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere }) {
   const go = () => { const open = waitingSets()[0]; if (open) resumeSet(open.id); else if (!questions().length) trySamples(20); else startSession({ mode: 'mixed', n: 20, label: 'Sample questions' }); };
   const keep = () => `<div class="panel keep"><h2>Keep your progress</h2>
-    <p>Your answers are saved only in this browser. If you clear it or switch devices, they're gone. Sign in with Google and they move into your new account, where you can also import your own exams, follow a daily plan and challenge friends.</p>
+    <p>Your answers are saved only in this browser. If you clear it or switch devices, they're gone. Sign in with Google and they move into your new account, where you can follow a daily plan and challenge friends.</p>
     <p><a class="btn" href="#signin">Sign in</a></p></div>`;
   function view() {
     const g = guestScore(questions(), sessions()), open = waitingSets()[0];

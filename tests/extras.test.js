@@ -1,7 +1,7 @@
 // Key terms, weak skills, pacing, changed answers and unofficial explanations. Every question here is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyClaudeAnswers, applyKeyToSource, weakSkills } from '../public/js/model.js';
+import { weakSkills } from '../public/js/model.js';
 import { after, cardKey, deck, isDue, termsIn } from '../public/js/cards.js';
 import { TERMS } from '../public/js/terms.js';
 import { gradeTest, markAnswer, mergeTests, pacing, switches } from '../public/js/tests-model.js';
@@ -46,14 +46,6 @@ test('pacing finds slow questions and a rushed end, and says nothing about a sho
   const items = Array.from({ length: 20 }, (_, i) => ({ qid: 'q' + i, choice: 'A', correct: i % 2 === 0, ms: i === 3 ? 120000 : i > 14 ? 8000 : 30000, at: i }));
   const p = pacing({ items }); assert.equal(p.usual, 30000); assert.deepEqual(p.slow.map(i => i.qid), ['q3']); assert.deepEqual(p.rush, { ms: 8000, n: 5, right: 2 });
   assert.equal(pacing({ items: items.slice(0, 9) }), null); assert.equal(pacing({ items: items.map(i => ({ ...i, ms: 30000 })) }).rush, null);
-});
-test('an unofficial explanation goes with its own answer and gives way to an official one', () => {
-  const open = q('o', { answer: null, answerStatus: 'missing', explanation: '', explanationProvenance: null, answerCandidates: [], occurrences: [{ sourceId: 'x', number: 1 }] }), keyed = q('k', { explanation: '' }), has = q('h', { explanation: 'From the file', explanationProvenance: 'source' });
-  const f = { o: { answer: 'B of o', why: 'Because B.' }, k: { answer: 'A of k', keyed: true, why: 'Because A.' }, h: { answer: 'A of h', why: 'Mine' } };
-  assert.deepEqual(applyClaudeAnswers([open, keyed, has], f).map(x => x.id), ['o', 'k']); assert.equal(applyClaudeAnswers([open, keyed, has], f).length, 0);
-  assert.deepEqual([open.answer, open.explanationProvenance, keyed.answerStatus, keyed.explanation, has.explanation], ['B', 'unofficial', 'source', 'Because A.', 'From the file']);
-  assert.equal(applyClaudeAnswers([q('k', { explanation: '' })], { k: { answer: 'C of k', why: 'No' } }).length, 0); // explains another answer
-  applyKeyToSource([open], 'x', { '1:1': { answer: 'C', explanation: '' } }); assert.deepEqual([open.answer, open.explanation], ['C', '']);
 });
 test('a Smart pick says what is in it and why, and topics no question covers are named', async () => {
   const { pickReason, recommend, iaStats } = await import('../public/js/model.js');
