@@ -1,6 +1,6 @@
 // The whole API. Every route except signing in needs a login, and study data is always
 // read and written under the signed-in person's own email.
-import { readFile } from 'node:fs/promises';
+import { readBank } from './bank.js';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
 import { sha256, newToken, googleEmail, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS } from './auth.js';
@@ -83,7 +83,7 @@ const routes = {
   'GET /me': { open: true, async run({ me }) { return { me: me ? publicMe(me) : null }; } },
 
   'GET /bank': { async run() {
-    return readFile(new URL('./bank.json.gz', import.meta.url));
+    return readBank();
   } },
 
   // What the sign-in button needs. The one-time code ties Google's answer to this browser.
@@ -148,14 +148,18 @@ const routes = {
     const list = [...rows.values()];
     if (!list.length) return { saved: 0, kept: [] };
     if (list.length > 5000) throw new Http(413, 'That is too much to save at once.');
-    const incoming = list.reduce((n, r) => n + (r.text ? Buffer.byteLength(r.text) : 0), 0);
+    if (!me.is_admin) await limit('sync:' + me.email, 1200, 1, 'Too many saves. Try again in a minute.');
+    const incoming = list.reduce((n, r) => n + (r.text ? Buffer.byteLength(r.text) : Buffer.byteLength(r.id) + 128), 0);
     await traffic(me, incoming);
     if (!me.is_admin && incoming > BIG && await stored() > BIG_SAVES_UNTIL) throw new Http(507, 'The site is almost full, so it can\'t take new imports right now. Your answers still save.');
     return tx(async c => {
       // One save at a time per person, so `seq` order is also the order saves became visible.
       await c.query('select pg_advisory_xact_lock(72420, hashtext($1))', [me.email]);
-      const use = await c.query('select coalesce(sum(bytes), 0)::bigint as n from docs where email = $1', [me.email]);
-      if (incoming && Number(use.rows[0].n) + incoming > (me.is_admin ? OWNER_QUOTA : QUOTA)) throw new Http(507, 'Your account is full. Remove a source you no longer need, then try again.');
+      // Include old deletion markers too. Offline clients still need them to catch up.
+      const usage = async () => Number((await c.query(
+        'select coalesce(sum(bytes + 128 + octet_length(coll) + octet_length(id)), 0) as n from docs where email = $1',
+        [me.email])).rows[0].n);
+      const before = await usage();
       const last = async () => String((await c.query('select coalesce(max(seq), 0) as s from docs where email = $1', [me.email])).rows[0].s);
       const prev = await last();
       const { rows: done } = await c.query(
@@ -169,6 +173,11 @@ const routes = {
              > jsonb_array_length(case jsonb_typeof(excluded.body->'items') when 'array' then excluded.body->'items' else '[]' end))
          returning coll, id`,
         [me.email, list.map(r => r.coll), list.map(r => r.id), list.map(r => r.text)]);
+      // Check what actually changed under the account lock. A rejected batch rolls back.
+      const after = await usage();
+      if (after > before && after > (me.is_admin ? OWNER_QUOTA : QUOTA)) {
+        throw new Http(507, 'Your account is full. Remove a source you no longer need, then try again.');
+      }
       const ok = new Set(done.map(r => r.coll + '\n' + r.id));
       const lost = list.filter(r => !ok.has(r.coll + '\n' + r.id));
       const kept = lost.length ? (await c.query('select coll, id, body from docs where email = $1 and coll = $2 and id = any($3)', [me.email, 'sessions', lost.map(r => r.id)])).rows : [];
@@ -216,7 +225,7 @@ const routes = {
     const { rows } = await query(
       `select m.email, m.is_admin, m.active, m.last_seen is not null as joined, m.last_seen,
          (select count(*)::int from docs d where d.email = m.email and d.coll = 'sessions' and d.body is not null) as sessions,
-         (select coalesce(sum(bytes), 0)::bigint from docs d where d.email = m.email) as bytes
+         (select coalesce(sum(bytes + 128 + octet_length(coll) + octet_length(id)), 0)::bigint from docs d where d.email = m.email) as bytes
        from members m order by m.is_admin desc, m.created_at, m.email`);
     return { members: rows.map(r => ({ email: r.email, admin: r.is_admin, active: r.active, joined: r.joined, lastSeen: r.last_seen, sessions: r.sessions, bytes: Number(r.bytes) })) };
   } },
@@ -274,6 +283,10 @@ export default async function handler(req, res) {
     const me = await whoIs(req);
     if (!route.open && !me) throw new Http(401, 'Please sign in.');
     if (route.admin && !me.is_admin) throw new Http(403, 'Only the site owner can do that.');
+    // Old tabs keep their local account even when a different login cookie arrives.
+    if (url.pathname.replace(/^\/api/, '') === '/docs' && req.headers['x-study-account'] !== encodeURIComponent(me.email)) {
+      throw new Http(409, 'Account changed. Reload GlassBound before syncing.');
+    }
     let body = {};
     if (req.method !== 'GET') { try { body = await readBody(req); } catch (e) { throw e instanceof Http ? e : new Http(400, 'That request could not be read.'); } }
     send(200, await route.run({ req, res, url, body, me }));

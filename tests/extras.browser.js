@@ -10,7 +10,7 @@ const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1
 p.on('pageerror', e => errors.push(e.stack)); p.setDefaultTimeout(8000);
 p.on('console', m => m.type() === 'error' && console.log(m.text()));
 const shot = async (n, full = true) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }); };
-const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs);
+const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs);
 const saved = async () => { await p.waitForTimeout(600); await p.waitForFunction(() => document.querySelector('#store-kind').textContent === 'Saved', null, { timeout: 20000 }); };
 await p.goto(U);
 await p.evaluate(async ([email, areas]) => {
@@ -19,7 +19,7 @@ await p.evaluate(async ([email, areas]) => {
   const T = areas, words = ['price skimming', 'press releases', 'suggestion selling', 'a target market'];
   const puts = Array.from({ length: 340 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i} about ${words[i % 4]}: which one is right?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % T.length], pi: ['PR:001', 'PR:002', 'SE:003', 'MP:004'][i % 4], piText: ['Explain the nature of pricing', 'Write a press release', 'Suggest more items', 'Pick a target market'][i % 4] }]);
   const at = Date.now() - 4 * 864e5; puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: at, endedAt: at + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: i % 4 < 2 ? 'B' : 'A', correct: i % 4 >= 2, confidence: 'sure', ms: 9, at: at + i })) }]);
-  await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
+  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
 }, [me, IAS.map(x => x.name || x[0])]);
 await p.goto(U + '#progress'); await p.reload(); await p.waitForSelector('[data-skill]');
 assert.deepEqual((await p.$$eval('[data-skill] b', l => l.map(x => x.textContent))).sort(), ['Explain the nature of pricing', 'Write a press release']);
