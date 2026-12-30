@@ -8,7 +8,7 @@ const U = localSite(), OUT = process.env.OUT, me = `audit${Date.now()}@example.c
 const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage();
 p.on('pageerror', e => { errors.push(e.message); console.log('page error', e.stack); }); p.setDefaultTimeout(8000);
 const shot = async n => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png` }); };
-const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0')).json()).docs);
+const docs = () => p.evaluate(async () => (await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json()).docs);
 const saved = async () => { await p.waitForTimeout(700); await p.waitForFunction(() => document.querySelector('#store-kind').textContent === 'Saved', null, { timeout: 30000 }); };
 const focused = () => p.evaluate(() => document.activeElement.className || document.activeElement.tagName);
 const shown = () => p.$$eval('.choice', l => l.map(x => [x.querySelector('.let').textContent, x.dataset.k]));
@@ -19,7 +19,7 @@ await p.evaluate(async email => {
   const T = ['Pricing', 'Promotion', 'Selling'], ago = Date.now() - 4 * 864e5;
   const puts = Array.from({ length: 60 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which of these choices is the right one?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % 3] }]);
   puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: ago, endedAt: ago + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'B', correct: false, confidence: 'unsure', ms: 9, at: ago + i })) }], ['meta', { id: 'settings', hotkeys: true }]);
-  await fetch('/api/docs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
+  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
   localStorage.setItem('study-set', JSON.stringify({ mode: 'mixed', n: 20 })); localStorage.setItem('study-test', JSON.stringify({ n: 100, minutes: 0 })); // as the old version left them
 }, me);
 await p.reload(); await p.waitForSelector('body.in');
