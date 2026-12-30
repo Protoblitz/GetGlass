@@ -121,7 +121,27 @@ function keepQuestion(q) {
 const included = { questions: new Map(), sources: new Map() };
 const fromLibrary = q => withLibrary(q, included.questions.get(q.id));
 
+// The cookie is shared across tabs, but each tab has its own in-memory study data.
+let leaving = false;
+function leaveAccount() {
+  if (leaving) return;
+  leaving = true;
+  S.store?.close();
+  document.body.replaceChildren();
+  location.reload();
+}
+function checkAccount() {
+  if (!S.me || S.me.guest || leaving) return;
+  const current = JSON.parse(localStorage.getItem('study-me') || 'null');
+  if (current?.email !== S.me.email) leaveAccount();
+}
+addEventListener('study-account-changed', leaveAccount);
+addEventListener('storage', e => { if (e.key === 'study-me' || e.key === null) checkAccount(); });
+addEventListener('pageshow', checkAccount);
+
 async function boot() {
+  const pending = localStorage.getItem('study-cleanup');
+  if (pending) return clearCopy(pending);
   renderLoading('Loading…');
   S.me = await getMe();
   if (!S.me) return;
@@ -214,8 +234,31 @@ async function signOut() {
   await forgetHere();
 }
 async function forgetHere() {
-  S.store.close(); await forgetDevice(S.me.email); if (S.me.guest) setGuest(false); localStorage.removeItem('study-me'); localStorage.removeItem('study-look'); localStorage.removeItem('study-out'); sessionStorage.removeItem('study-challenge');
-  location.hash = ''; location.reload();
+  leaving = true;
+  S.store.close();
+  localStorage.setItem('study-cleanup', S.me.email);
+  if (S.me.guest) setGuest(false);
+  localStorage.removeItem('study-me');
+  localStorage.removeItem('study-look');
+  localStorage.removeItem('study-out');
+  sessionStorage.removeItem('study-challenge');
+  await clearCopy(S.me.email);
+}
+
+async function clearCopy(email) {
+  document.body.replaceChildren();
+  try {
+    await forgetDevice(email);
+    localStorage.removeItem('study-cleanup');
+    location.hash = '';
+    location.reload();
+  } catch (e) {
+    const message = document.createElement('p'), retry = document.createElement('button');
+    message.textContent = 'Saved work may still be on this device. ' + e.message;
+    retry.textContent = 'Try clearing again';
+    retry.onclick = () => clearCopy(email);
+    document.body.append(message, retry);
+  }
 }
 // True once a whole copy of the site is on this device.
 const offlineReady = async () => { try { return !!(await navigator.serviceWorker.getRegistration())?.active && (await caches.keys()).some(k => k.startsWith('site-')); } catch (e) { return false; } };
@@ -1040,16 +1083,10 @@ function drawSuggestions(list) {
 // ---------------------------------------------------------------------------
 // Import
 // ---------------------------------------------------------------------------
-function loadScript(src) {
-  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Reading this kind of file needs internet. Add it again when you\'re online.')); document.head.appendChild(s); });
-}
-let pdfLib = null;
-const pdfWorkers = [];
 async function pdfText(buf, onPage) {
-  await (pdfLib ||= loadScript('/vendor/pdf.min.js').then(() => { globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.js'; }).catch(e => { pdfLib = null; throw e; }));
-  // Each file gets its own background worker, reused for the next file.
-  const worker = pdfWorkers.pop() || new globalThis.pdfjsLib.PDFWorker();
-  const task = globalThis.pdfjsLib.getDocument({ data: buf, isEvalSupported: false, worker });
+  const pdfjs = await import('/vendor/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+  const task = pdfjs.getDocument({ data: buf, isEvalSupported: false });
   try {
     const pdf = await task.promise;
     const out = [];
@@ -1059,7 +1096,7 @@ async function pdfText(buf, onPage) {
       onPage && onPage(p, pdf.numPages);
     }
     return out.join('');
-  } finally { await task.destroy(); if (!worker.destroyed) pdfWorkers.push(worker); }
+  } finally { await task.destroy(); }
 }
 function xlsxRows(buf) {
   return new Promise((res, rej) => {
