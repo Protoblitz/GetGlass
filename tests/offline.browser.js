@@ -1,11 +1,13 @@
 // Opens the site in a real browser and turns the server off, swaps in new versions and goes back to old ones.
-// Needs Playwright: DATABASE_URL=$(scripts/testdb.sh) node tests/offline.browser.js [folder of a version without sw.js]
+// Needs Playwright: sh scripts/testdb.sh node tests/offline.browser.js [folder of a version without sw.js]
+import { configureTestDatabase } from '../scripts/test-db.js';
 import { createRequire } from 'node:module';
 import { spawn, execSync } from 'node:child_process';
 import { cpSync, mkdtempSync, symlinkSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+if (!configureTestDatabase()) throw new Error('Run with sh scripts/testdb.sh node tests/offline.browser.js');
 const { chromium } = createRequire(import.meta.url)('playwright');
 const parts = ['use', 'deploys', 'back', 'off'], part = process.env.PART;
 if (!part) { // each part has its own server, person and browser, so they run side by side
