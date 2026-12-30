@@ -1,6 +1,8 @@
-// Needs a throwaway Postgres: DATABASE_URL=$(scripts/testdb.sh) npm test
+// Run with sh scripts/testdb.sh npm test
+import { configureTestDatabase } from '../scripts/test-db.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+const skip = !configureTestDatabase() && 'run with sh scripts/testdb.sh npm test';
 process.env.ADMIN_EMAIL = 'Owner@Example.com'; process.env.GOOGLE_CLIENT_ID = 'test-client'; process.env.QUOTA_BYTES = '200000'; process.env.JOIN_PER_DAY = '10';
 const { server } = await import('../scripts/dev.js');
 const { useKeysForTests } = await import('../server/auth.js');
@@ -25,10 +27,8 @@ const google = async (who, email, { claims = {}, key = real.privateKey, exp = '5
   return { credential, ...(await who('POST', '/login', { credential })) };
 };
 const owner = client(), amy = client('10.0.0.2'), ben = client('10.0.0.3');
-const skip = !process.env.DATABASE_URL && 'set DATABASE_URL';
 before(async () => {
   if (skip) return;
-  await getPool().query('drop table if exists docs, logins, plays, challenges, members, attempts');
   await new Promise(r => server.listen(0, r)); base = 'http://127.0.0.1:' + server.address().port;
 });
 after(async () => { server.close(); await closePool(); });
