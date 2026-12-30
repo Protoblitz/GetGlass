@@ -1,11 +1,10 @@
 // UI layer. Renders views into <main> from the in-memory state, saves through store.js.
 import {
   COMPETITION, BLUEPRINTS, ACTIVE_BLUEPRINT, IAS, scorable, mergeRecords, iaStats, recommend, pickQuestions,
-  annotateAttempts, allAttempts, scoreSession, localISO, daysBetween, linkFamily, unlinkFamily, matchIA, iaFromPI, hash, applyKeyToSource,
-  predictAreas, sortQuestions, nearIdentical, reviewPlan, reviewCounts, homeStats, resumeAt, shownChoices, showing, soundSession, openIA, matchImported, keyFit,
-  DIFFICULTIES, difficulty, examLevels, fits, repeated, DUPLICATES, applyTopicHints, adjustRatings, applyClaudeAnswers, readAnswersFile, rescore, poolFor, NO_TOPIC, standings, slots, placeRetry, weakSkills, pickReason, countsIn, unsureKey, officialKey,
+  annotateAttempts, allAttempts, scoreSession, localISO, daysBetween, linkFamily, unlinkFamily, matchIA, iaFromPI,
+  predictAreas, sortQuestions, nearIdentical, reviewPlan, reviewCounts, homeStats, resumeAt, shownChoices, showing, soundSession, openIA,
+  DIFFICULTIES, difficulty, examLevels, fits, repeated, DUPLICATES, applyTopicHints, adjustRatings, poolFor, NO_TOPIC, standings, slots, placeRetry, weakSkills, pickReason, countsIn, unsureKey, officialKey,
 } from './model.js';
-import { parseExamText, parseCSV, parseRows, parseJSONQuestions, guessMeta, itemsToText, applyKeys, matchKey } from './parse.js';
 import { STUDY } from './study-config.js';
 import { openStore, putMany, forgetDevice, api } from './store.js';
 import { askSignIn, viewPeople } from './account.js';
@@ -30,7 +29,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pct = (k, n) => n ? Math.round(k / n * 100) + '%' : '–';
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-const S = { me: null, store: null, questions: new Map(), sessions: new Map(), sources: new Map(), meta: { settings: { id: 'settings', level: 'Association' }, review: { id: 'review', dismissed: [] } }, loaded: false, practice: null, pending: [], hideNums: localStorage.getItem('study-nums') === 'hidden' };
+const S = { me: null, store: null, questions: new Map(), sessions: new Map(), sources: new Map(), meta: { settings: { id: 'settings', level: 'Association' }, review: { id: 'review', dismissed: [] } }, loaded: false, practice: null, hideNums: localStorage.getItem('study-nums') === 'hidden' };
 
 const PROV = {
   verified: ['Verified by you', 'ok'], source: ['Exam answer key', 'ok'], user: ['Answer entered by you (unverified)', 'warn'],
@@ -53,7 +52,7 @@ const LEVEL_NAME = { Association: 'State' };
 const rerate = () => { ({ ratings: RATINGS, moved: MOVED } = adjustRatings(questions(), sessions(), BASE)); };
 const ratedBy = q => { const m = MOVED.get(q.fp); return q.difficulty ? 'set by you' : m ? `the unofficial rating was ${DIFF[m.from].toLowerCase()}, but you got ${m.k} of ${m.n} like it right on the first try` : 'unofficial rating'; };
 
-// The exam levels in your imports, in competition order, then Duplicates if any question is on more than one exam.
+// The exam levels in your saved questions, in competition order, then Duplicates if any question is on more than one exam.
 function levelsHere() {
   const order = ['District', 'State', 'Association', 'ICDC'], at = l => (order.indexOf(l) + 1 || 9);
   const qs = questions(), found = [...new Set(qs.flatMap(examLevels))].filter(l => l !== DUPLICATES).sort((a, b) => at(a) - at(b) || a.localeCompare(b));
@@ -109,7 +108,7 @@ async function getMe() {
 }
 
 // The site used to come with its own questions. Copies of those can still be in someone's account
-// (saved with a note or flag) or in a backup, so they are left out here. Anything a person imported stays.
+// (saved with a note or flag) or in a backup, so they are left out here.
 const RETIRED = new Set(['src_shared', 'src_demo_v1']);
 function keepQuestion(q) {
   const occ = q.occurrences || [], mine = occ.filter(o => !RETIRED.has(o.sourceId));
@@ -290,16 +289,16 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, import: viewImport, progress: viewProgress, mistakes: () => MISTAKES.view(), cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
-  if (!S.loaded) return;
+  if (!S.loaded || leaving) return;
   let name = (location.hash || '#today').slice(1);
   if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
     if (name === 'signin') return location.reload();
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { import: 'bank', people: 'data', test: 'practice', mistakes: 'progress', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
+  const tab = { people: 'data', test: 'practice', mistakes: 'progress', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
   document.querySelectorAll('nav a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
@@ -338,8 +337,6 @@ function bankCounts() {
     conflict: qs.filter(q => q.answerStatus === 'conflict').length,
     review: qs.filter(q => q.issues && q.issues.length).length,
     unclassified: sc.filter(q => !q.ia).length,
-    imported: qs.filter(q => q.origin === 'imported').length,
-    demo: qs.filter(q => q.origin === 'demo').length,
   };
 }
 
@@ -350,12 +347,11 @@ function bankCounts() {
 function viewToday() {
   const c = bankCounts();
   if (!c.scorable) {
-    // Nothing to practice yet: the one thing to do is import.
     main.innerHTML = `<section class="band today"><div class="wrap dash"><div class="cup"><div class="fill">${glass(0)}<p><b>Empty for now</b></p></div><div>
-      <h1>${c.unique ? 'Add an answer key' : 'Import your first exam'}</h1>
-      <p class="sub">${c.unique ? "Your questions don't have answers yet. Import the answer key and it pairs up by itself." : 'Add practice exams you have. They turn into questions, a daily plan and graphs that only you can see.'}</p>
-      <a class="btn primary" href="#import">${c.unique ? 'Import the key' : 'Import exams'}</a>${c.unique ? '' : '<p class="skip"><button class="link" id="sample">Try 20 sample questions</button></p>'}</div></div></div></section>`;
-    if ($('#sample')) $('#sample').onclick = () => trySamples();
+      <h1>Try a practice set</h1>
+      <p class="lead">Connect to the internet to load the full question bank.</p>
+      <button class="btn primary" id="sample">Try 20 sample questions</button></div></div></div></section>`;
+    if ($('#sample')) $('#sample').onclick = () => trySamples(20);
     return;
   }
   const h = homeStats(scored(), sessions()), { p } = note(), t = p.today, days = h.daysLeft, share = h.total ? h.learned / h.total : 0;
@@ -414,12 +410,17 @@ function viewToday() {
   const stop = $('#stop'); if (stop) stop.onclick = () => endSet(set.id);
   bindStart();
 }
-// Twenty questions written for this site, for someone with no exams at hand. They come in like an import, so Remove under
-// Sources on the Import page takes them all out again.
-async function trySamples(n = 10) {
+async function trySamples(n) {
   if ($('#sample')) $('#sample').disabled = true;
-  const { OWN, SAMPLES, SAMPLE_NAME } = await import('./samples.js'), records = OWN.slice(0, SAMPLES).map((q, i) => ({ ...q, number: i + 1 }));
-  await commitImport({ name: SAMPLE_NAME, sample: true, records }, { exam: SAMPLE_NAME }, SAMPLE_NAME);
+  const { OWN, SAMPLES, SAMPLE_NAME } = await import('./samples.js');
+  const records = OWN.slice(0, SAMPLES).map((q, i) => ({ ...q, number: i + 1 }));
+  const id = [...S.sources.values()].find(s => s.origin === 'demo' && s.name === SAMPLE_NAME)?.id || 'src_samples';
+  const source = { id, name: SAMPLE_NAME, exam: SAMPLE_NAME, origin: 'demo' };
+  const { changed } = mergeRecords(questions(), records, source);
+  const items = [...changed.values()];
+  await S.store.putTogether([['sources', source], ...items.map(q => ['questions', q])]);
+  S.sources.set(id, source);
+  for (const q of items) S.questions.set(q.id, q);
   startSession({ mode: 'mixed', n, label: SAMPLE_NAME });
 }
 const TODAY = "Today's plan", WARMUP = 'Warm-up';
@@ -749,7 +750,7 @@ function viewPracticeSetup() {
   const open = S.mixing ? S.practice.session : null;
   if (!open) S.practice = null;
   if (!questions().some(scorable)) {
-    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#import">Import exams</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to home</a></p></div></section>';
     return;
   }
   const qs = questions(), ss = sessions(), from = open || lastMix(), levels = levelsHere();
@@ -810,7 +811,7 @@ const NO_AREA = 'No topic';
 function viewBank() {
   const c = bankCounts();
   if (!c.unique) {
-    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Every question you import shows up here, sorted by topic.</p><p><a class="btn primary" href="#import">Import exams</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Connect to the internet to load the full question bank.</p><p><a class="btn primary" href="#today">Back to home</a></p></div></section>';
     return;
   }
   if (BANK.status === 'missing' && !c.missing) BANK.status = '';
@@ -821,7 +822,7 @@ function viewBank() {
   const sure = suggestions.filter(x => nearIdentical(S.questions.get(x.a), S.questions.get(x.b)));
   main.innerHTML = `
   <section class="band"><div class="wrap">
-    <div class="row between headrow"><h1>Questions</h1><a class="btn small" href="#import">Import exams</a></div>
+    <div class="row between headrow"><h1>Questions</h1></div>
     <input id="bq" type="search" placeholder="Search ${many(c.unique, 'question')}" value="${esc(BANK.q)}" aria-label="Search">
     <div id="stand"></div>
     <details class="fold" id="bfold" ${BANK.fold ? 'open' : ''}><summary>Filter and sort${set ? `<small>${set} on</small>` : ''}</summary><div class="filters">
@@ -829,7 +830,7 @@ function viewBank() {
       <select id="bdi" aria-label="Difficulty">${diffOptions(questions(), BANK.diff)}</select>
       ${levelsHere().length ? `<select id="bex" aria-label="Exam level">${levelOptions(BANK.exam)}</select>` : ''}
       <select id="bst" aria-label="Show">
-        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['imported', 'My imports'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <select id="bso" aria-label="Sort by">${[['area', 'Sort by topic'], ...(S.sources.size ? [['repeat', 'Sort by most repeated']] : []), ['weak', 'Sort by weakest first'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div></details>
@@ -923,7 +924,7 @@ async function sortNewAreas(say) {
   const { changed, report } = predictAreas(questions(), Date.now(), { topics: TOPICS });
   const errs = changed.length ? await putMany(S.store, 'questions', changed) : [];
   if (errs.length) toast(`${errs.length} topic estimates failed to save`, true);
-  else if (say) toast(report.predicted ? `Estimated topics for ${report.predicted} questions. ${report.unsure} were too unclear.` : report.labelled < 200 ? 'Import more exams with PI codes first, so there is something to compare with.' : 'None could be estimated with enough confidence.');
+  else if (say) toast(report.predicted ? `Estimated topics for ${report.predicted} questions. ${report.unsure} were too unclear.` : report.labelled < 200 ? 'There are too few questions with topic codes to estimate more topics.' : 'None could be estimated with enough confidence.');
   return report;
 }
 
@@ -958,7 +959,6 @@ function filterBank() {
       case 'flagged': if (!q.flagged) return false; break;
       case 'estimated': if (q.iaProvenance !== 'predicted') return false; break;
       case 'included': if (!included.questions.has(q.id)) return false; break;
-      case 'imported': if (q.origin !== 'imported') return false; break;
     }
     if (words.length) {
       const hay = (q.stem + ' ' + q.choices.map(c => c.text).join(' ') + ' ' + (q.explanation || '') + ' ' + (q.pi || '') + ' ' + (q.notes || '')).toLowerCase();
@@ -992,7 +992,7 @@ function editorHTML(q, occ, attempts) {
   const srcName = id => (S.sources.get(id) || {}).name || 'Removed source';
   return `<div class="qedit" data-id="${esc(q.id)}">
     <ol class="clist" type="A">${q.choices.map(c => `<li class="${c.key === q.answer ? 'right' : ''}">${esc(c.text)}${c.key === q.answer ? ' ✓' : ''}</li>`).join('')}</ol>
-    ${q.issues && q.issues.length ? `<p class="note bad">Needs review: ${esc(q.issues.join('; '))}. Not used in practice until fixed. Fix the question in your source file and re-import, or delete it below.</p>` : ''}
+    ${q.issues && q.issues.length ? `<p class="note bad">Needs review: ${esc(q.issues.join('; '))}. Not used in practice until fixed.</p>` : ''}
     ${q.answerStatus === 'conflict' ? `<p class="note bad">Your sources give different answers: ${esc((q.answerCandidates || []).join(' or '))}. Pick the right one below to use it.</p>` : ''}
     ${q.explanation ? `<p>${esc(q.explanation)}</p><p class="prov">${esc(EXPL_PROV[q.explanationProvenance] || '')}</p>` : ''}
     <div class="row wrapr">
@@ -1081,114 +1081,25 @@ function drawSuggestions(list) {
 }
 
 // ---------------------------------------------------------------------------
-// Import
-// ---------------------------------------------------------------------------
-async function pdfText(buf, onPage) {
-  const pdfjs = await import('/vendor/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
-  const task = pdfjs.getDocument({ data: buf, isEvalSupported: false });
-  try {
-    const pdf = await task.promise;
-    const out = [];
-    for (let p = 1; p <= pdf.numPages; p++) {
-      const page = await pdf.getPage(p);
-      out.push(itemsToText((await page.getTextContent()).items));
-      onPage && onPage(p, pdf.numPages);
-    }
-    return out.join('');
-  } finally { await task.destroy(); }
-}
-function xlsxRows(buf) {
-  return new Promise((res, rej) => {
-    const w = new Worker('/js/sheet-worker.js');
-    const end = (f, v) => { clearTimeout(t); w.terminate(); f(v); };
-    const t = setTimeout(() => end(rej, new Error('This spreadsheet took too long to read. Try saving it as CSV.')), 30000);
-    w.onmessage = e => e.data.error ? end(rej, new Error(e.data.error)) : end(res, e.data.sheets);
-    w.onerror = () => end(rej, new Error('This spreadsheet could not be read.'));
-    w.postMessage(buf);
-  });
-}
-
-async function extract(file, onProgress) {
-  const name = file.name, ext = (name.split('.').pop() || '').toLowerCase();
-  if (ext === 'pdf') {
-    const text = await pdfText(await file.arrayBuffer(), (p, n) => onProgress(`Reading page ${p} of ${n}`));
-    if (text.replace(/\s/g, '').length < 50) return { records: [], warnings: ['No text found in this PDF. It looks scanned (pictures of pages). Text recognition (OCR) is not built yet; a PDF with selectable text, or a copy-paste of the text, will import.'], text };
-    return { ...parseExamText(text), text };
-  }
-  if (ext === 'csv' || ext === 'tsv') { const t = await file.text(); const rows = ext === 'tsv' ? t.split(/\r?\n/).filter(Boolean).map(l => l.split('\t')) : parseCSV(t); return parseRows(rows); }
-  if (ext === 'json') { try { return parseJSONQuestions(JSON.parse(await file.text())); } catch (e) { return { records: [], warnings: ['This JSON file could not be read: ' + e.message] }; } }
-  if (ext === 'xlsx' || ext === 'xls') {
-    const sheets = await xlsxRows(await file.arrayBuffer());
-    const recs = [], warn = []; let key = null;
-    for (const s of sheets) { const r = parseRows(s.rows); if (r.keyEntries) key = key || r; else if (r.records.length) recs.push(...r.records); else warn.push(`Sheet "${s.sheet}": ${r.warnings[0] || 'no questions'}`); }
-    if (key && !recs.length) return key;
-    if (key) warn.push(`Answers from the key sheet applied to ${applyKeys(recs, key.keys)} questions.`);
-    return { records: recs, warnings: warn };
-  }
-  if (['txt', 'md', 'markdown', 'text'].includes(ext) || file.type.startsWith('text/')) { const text = await file.text(); return { ...parseExamText(text), text }; }
-  return { records: [], warnings: [`".${ext}" files can't be imported yet. Use PDF (with selectable text), TXT, Markdown, CSV, XLSX or JSON. Word files can be saved as PDF first.`] };
-}
-
-function viewImport() {
-  const srcs = [...S.sources.values()].filter(x => x.origin !== 'included').sort((a, b) => (b.importedAt || 0) - (a.importedAt || 0));
-  main.innerHTML = `
-  <section class="band"><div class="wrap">
-    <h1>Import your own exams</h1>
-    <p class="lead">Glass Bound includes 3,072 practice questions. Add any extra exams and answer keys here. Only you can see your imports.</p>
-    ${questions().some(scorable) ? '<p><a class="btn primary" href="#today">Start studying</a></p>' : ''}
-    <div class="grid2">
-      <div class="panel">
-        <h2>Files</h2>
-        <p class="muted small">PDF with selectable text, TXT, Markdown, CSV, XLSX or JSON. Exams with an answer key at the end, or "Answer: B" after each question, are read automatically. Spreadsheets need a header row like: question, A, B, C, D, answer, explanation, instructional area, pi.</p>
-        <label class="drop" for="files"><input type="file" id="files" multiple accept=".pdf,.txt,.md,.csv,.tsv,.json,.xlsx,.xls"><span>Choose files or drop them here</span></label>
-      </div>
-      <div class="panel">
-        <h2>Paste text</h2>
-        <textarea id="paste" rows="7" placeholder="Paste exam text with numbered questions, A–D choices and an answer key"></textarea>
-        <p class="row"><button class="btn" id="parse-paste">Check pasted text</button></p>
-      </div>
-    </div>
-    ${noteHTML()}
-    <div id="pending"></div>
-    <h2>Your imports</h2>
-    ${srcs.length ? `<ul class="srcs">${srcs.map(srcHTML).join('')}</ul>` : `<p class="empty">No personal imports yet.</p>`}
-  </div></section>`;
-  const f = $('#files');
-  f.onchange = () => { const l = [...f.files]; f.value = ''; handleFiles(l); }; // cleared so the same file can be picked again
-  $('#parse-paste').onclick = () => { const t = $('#paste').value; if (!t.trim()) return toast('Paste some text first', true); const a = readSpecial(t); if (a) return takeSpecial(a); addPending({ name: 'Pasted text ' + new Date().toLocaleDateString(), kind: 'text', ...parseExamText(t) }); };
-  document.querySelectorAll('[data-rmsrc]').forEach(b => b.onclick = () => { if (confirmInline(b, 'Click again to remove')) removeSource(b.dataset.rmsrc); });
-  drawPending();
-}
-
-// Backups and the private file of unofficial answers, told by their contents because phones and downloads can rename them.
-// Both work wherever a file can be picked, dropped or pasted. Null if it is something else, such as an exam.
-function readSpecial(text) {
-  const a = readAnswersFile(text); if (a) return a;
-  const t = String(text).replace(/^\uFEFF/, '').trim();
-  if (!t.startsWith('{') || !t.includes('"deca-rms-prep"')) return null;
-  try { const b = JSON.parse(t); return b.app !== 'deca-rms-prep' ? null : b.data ? { backup: b.data } : { problem: 'That backup file is empty.' }; }
-  catch (e) { return { problem: 'That backup file is damaged or incomplete. Download it again and pick the new copy.' }; }
-}
-async function specialFile(file) {
-  if (/\.(pdf|xlsx?|csv|tsv)$/i.test(file.name) || file.type === 'application/pdf') return null;
-  try { return readSpecial(await file.text()); } catch (e) { return { problem: `Could not open ${file.name}: ${e.message || e}` }; }
-}
-// What happened to the last file, shown on both the Import and Account pages.
+// Restore only a backup made by this site, from the Account page.
 const noteHTML = () => `<p class="note" role="status" data-file-note ${S.fileNote ? '' : 'hidden'}>${esc(S.fileNote || '')}</p>`;
 function fileNote(text) { S.fileNote = text; document.querySelectorAll('[data-file-note]').forEach(n => { n.textContent = text; n.hidden = !text; }); }
-async function takeSpecial(a) {
-  if (location.hash !== '#data' && location.hash !== '#import') { location.hash = '#import'; await new Promise(res => setTimeout(res, 50)); }
-  let bad = !!a.problem;
+async function restoreFile(file) {
+  if (!file || S.restoring) return;
+  S.restoring = true;
   try {
-    if (a.problem) fileNote(a.problem);
-    else if (a.backup) await restoreBackup(a.backup);
-    else { fileNote('Adding answers…'); await useClaudeAnswers(a.answers); }
-  } catch (e) { bad = true; fileNote('That didn\'t work: ' + (e.message || e)); }
-  if (location.hash === '#import') viewImport();
-  const n = document.querySelector('[data-file-note]'); if (n) n.scrollIntoView({ block: 'center' });
-  toast(bad ? 'That file was not added. See the note on this page.' : 'Done. See the note on this page.', bad);
+    const backup = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    if (backup?.app !== 'deca-rms-prep' || !Array.isArray(backup.data?.questions) ||
+        !Array.isArray(backup.data.sessions) || !Array.isArray(backup.data.sources) || !Array.isArray(backup.data.meta)) {
+      fileNote('Choose a backup downloaded from this page.');
+      return;
+    }
+    await restoreBackup(backup.data);
+  } catch (e) {
+    fileNote(e instanceof SyntaxError ? 'This file is not a readable backup.' : 'Could not restore the backup: ' + e.message);
+  } finally { S.restoring = false; }
 }
+
 async function restoreBackup(d) {
   const had = S.questions.size; let n = 0;
   for (const [coll, map] of [['questions', S.questions], ['sessions', S.sessions], ['sources', S.sources]]) {
@@ -1202,242 +1113,6 @@ async function restoreBackup(d) {
   const err = await S.store.settle((k, t) => fileNote(`Saving to your account: ${k} of ${t}. Keep this tab open.`));
   fileNote(err ? `Restored ${n} items on this device, but not saved to your account yet: ${err.message} Keep this tab open.`
     : `Restored. ${many(S.questions.size - had, 'question')} added, so you now have ${many(S.questions.size, 'question')}.`);
-}
-async function useClaudeAnswers(answers) {
-  const known = questions().filter(q => Object.hasOwn(answers, q.fp)).length;
-  if (!known) { fileNote(`None of the questions in that file are in this account (${S.me.email}). ${S.questions.size ? 'The exams they came from were removed or never imported here. Import those exams or restore a backup first.' : 'Import your exams or restore a backup first.'}`); return; }
-  const before = new Map(questions().map(q => [q.id, q.answer]));
-  const changed = applyClaudeAnswers(questions(), answers);
-  const errs = changed.length ? await putMany(S.store, 'questions', changed) : [];
-  await rescoreChanged(before);
-  const err = await S.store.settle();
-  const left = questions().filter(q => q.answerStatus === 'missing').length;
-  fileNote(errs.length || err ? 'The unofficial answers were added on this device, but not saved to your account yet. Keep this tab open.'
-    : changed.length ? `Added or updated unofficial answers or explanations for ${many(changed.length, 'question')}.${left ? ` ${many(left, 'question')} still ${left === 1 ? 'has' : 'have'} no answer.` : ''} An official key replaces them if you import one.` : `Nothing to change. This account already has what's in that file for its ${many(known, 'question')}.`);
-}
-// Past tries were marked against the old answer, so mark them again when it changes.
-async function rescoreChanged(before) {
-  const list = rescore(sessions(), questions().filter(q => before.get(q.id) && before.get(q.id) !== q.answer));
-  if (list.length) await putMany(S.store, 'sessions', list);
-}
-
-async function handleFiles(files) {
-  if (S.me.guest) return toast('Sign in to import your own exams.');
-  const rest = [];
-  for (const f of files) { const a = await specialFile(f); if (a) await takeSpecial(a); else rest.push(f); }
-  files = rest; if (!files.length) return;
-  if (location.hash !== '#import') location.hash = '#import';
-  const slots = files.map(file => ({ pid: 'p' + Math.random().toString(36).slice(2), name: file.name, busy: 'Waiting…' }));
-  S.pending.push(...slots); drawPending();
-  let nextFile = 0, drawAt = 0;
-  const say = (slot, msg) => { slot.busy = msg; if (Date.now() - drawAt > 200) { drawAt = Date.now(); drawPending(); } };
-  const readOne = async i => {
-    const file = files[i], slot = slots[i], pid = slot.pid;
-    try {
-      const r = await extract(file, msg => say(slot, msg));
-      const base = { kind: (file.name.split('.').pop() || '').toLowerCase(), size: file.size };
-      const parts = [...new Set((r.records || []).map(q => q.part || 1))];
-      if (!(r.records || []).length && r.keyEntries) {
-        Object.assign(slot, base, { busy: null, isKey: true, keys: r.keys, keyEntries: r.keyEntries, testNumber: r.testNumber, records: [], warnings: r.warnings || [] });
-      } else if (parts.length > 1) {
-        const items = parts.map(pt => {
-          const info = (r.parts || []).find(x => x.part === pt) || {};
-          const label = info.label || `Exam ${pt}`;
-          const g = guessMeta(file.name + ' ' + label);
-          const tn = (label.match(/\b(\d{4})\b/) || [])[1];
-          return { ...base, pid: pid + '_' + pt, name: `${file.name}: ${label}`, records: r.records.filter(q => (q.part || 1) === pt).map(q => ({ ...q, part: 1 })),
-            warnings: (r.warnings || []).filter(w => !/separate exams/.test(w)), exam: label, year: /^\d{4}$/.test(tn || '') && +tn > 1999 && +tn < 2100 ? tn : g.year, level: g.level, testNumber: /^Test/.test(label) ? tn : null, fromMulti: file.name };
-        });
-        S.pending.splice(S.pending.indexOf(slot), 1, ...items);
-      } else {
-        const g = guessMeta(file.name);
-        Object.assign(slot, base, { busy: null, ...r, ...g });
-      }
-    } catch (e) {
-      Object.assign(slot, { busy: null, records: [], warnings: ['Could not read this file: ' + (e.message || e)] });
-    }
-    pairKeys();
-    drawPending();
-  };
-  const lanes = Math.min(files.length, Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
-  await Promise.all(Array.from({ length: lanes }, async () => { while (nextFile < files.length) await readOne(nextFile++); }));
-}
-
-// Match separate answer-key files to their exams: by test number, or once every file
-// is read, by which unkeyed exam has the same question numbers.
-function pairKeys() {
-  if (S.pending.some(p => p.busy)) return;
-  for (const k of S.pending.filter(p => p.isKey)) {
-    const m = matchKey(S.pending.filter(p => !p.isKey && (p.records || []).length), k);
-    if (m.length) usePendingKey(k, m);
-  }
-}
-function usePendingKey(k, matches) {
-  for (const { exam, part } of matches) {
-    const n = applyKeys(exam.records, k.keys, part);
-    const left = exam.records.filter(r => !r.answer).length;
-    exam.warnings = [...(exam.warnings || []).filter(w => !/No answer key found/.test(w)), `Answer key from "${k.name}" applied to ${n} questions${left ? `; ${left} still have no answer` : ''}. Open the preview and check the first answers against your key.`];
-  }
-  S.pending = S.pending.filter(p => p !== k);
-}
-
-function addPending(p) { const g = guessMeta(p.name); S.pending.push({ pid: 'p' + Math.random().toString(36).slice(2), ...g, ...p, exam: p.sample ? 'Original sample' : p.name, level: p.sample ? 'Demo' : g.level }); drawPending(); }
-
-function drawPending() {
-  const box = $('#pending'); if (!box) return;
-  const ready = S.pending.filter(p => !p.busy && !p.isKey && (p.records || []).length);
-  const srcList = [...S.sources.values()].filter(x => x.origin === 'imported');
-  box.innerHTML = (ready.length > 1 ? `<div class="panel pend all"><p class="row between"><span><b>${ready.length} files ready</b> · ${ready.reduce((n, p) => n + p.records.length, 0)} questions. Check the names and years below, then import them together.</span><button class="btn primary" id="import-all">Import all</button></p></div>` : '') + S.pending.map(p => {
-    if (p.busy) return `<div class="panel pend"><b>${esc(p.name)}</b><p class="muted">${esc(p.busy)}</p></div>`;
-    if (p.isKey) {
-      const match = srcList.find(x => x.testNumber && x.testNumber === p.testNumber);
-      const found = matchImported(questions(), srcList.map(x => x.id), p.keys);
-      const openExams = S.pending.filter(x => !x.busy && !x.isKey && (x.records || []).some(r => !r.answer));
-      return `<div class="panel pend key" data-pid="${esc(p.pid)}">
-        <h3>Answer key: ${esc(p.name)}</h3>
-        <p>${p.keyEntries} answers${p.testNumber ? ` for test ${esc(p.testNumber)}` : ''}. ${match ? '' : 'Add the matching exam file and it pairs up by itself, or choose the exam below.'}</p>${(p.warnings || []).map(w => `<p class="note">${esc(w)}</p>`).join('')}
-        ${found.length ? `<p class="note"><b>This key fits ${found.length === 1 ? 'an exam' : found.length + ' exams'} you already imported.</b> Checked against questions whose answer you already have from other exams:</p>
-        <ul>${found.map(f => `<li>${esc(S.sources.get(f.sourceId).exam)}: ${f.agree} of ${f.known} known answers agree, ${f.open} new answers</li>`).join('')}</ul>
-        <p><button class="btn primary k-all">Add these ${found.reduce((n, f) => n + f.open, 0)} answers</button></p>` : ''}
-        <div class="row wrapr"><label class="lbl">${found.length ? 'Or apply to one exam' : 'Apply to'}<select class="k-src"><option value="">Choose an exam</option>${openExams.map(x => `<option value="pending:${esc(x.pid)}">${esc(x.exam || x.name)} (${x.records.length} questions, not imported yet)</option>`).join('')}${srcList.map(x => `<option value="${esc(x.id)}" ${match && match.id === x.id ? 'selected' : ''}>${esc(x.exam || x.name)}${x.year ? ' · ' + esc(x.year) : ''}</option>`).join('')}</select></label></div>
-        <p class="row"><button class="btn ${found.length ? '' : 'primary'} k-go">Apply answer key</button><button class="btn ghost m-x">Discard</button></p>
-      </div>`;
-    }
-    const recs = p.records || [];
-    const withKey = recs.filter(r => r.answer).length;
-    const bad = recs.filter(r => (r.choices || []).length !== 4 || !r.stem).length;
-    return `<div class="panel pend" data-pid="${esc(p.pid)}">
-      <h3>Check: ${esc(p.name)}</h3>
-      <div class="figs sm"><div><b>${recs.length}</b><span>questions found</span></div><div><b>${withKey}</b><span>with answer key</span></div><div><b>${recs.length - withKey}</b><span>no key</span></div><div><b>${bad}</b><span>malformed</span></div></div>
-      ${(p.warnings || []).map(w => `<p class="note">${esc(w)}</p>`).join('')}
-      ${recs.length ? `<details><summary>Preview the first questions</summary>${recs.slice(0, 3).map(r => `<div class="prev"><p><b>${esc(r.number)}.</b> ${esc(r.stem)}</p><ol type="A">${r.choices.map(c => `<li class="${c.key === r.answer ? 'right' : ''}">${esc(c.text)}</li>`).join('')}</ol><p class="muted small">Key: ${esc(r.answer || 'none')}${r.pi ? ' · PI ' + esc(r.pi) : ''}${r.ia ? ' · ' + esc(r.ia) : ''}</p></div>`).join('')}</details>` : ''}
-      <div class="row wrapr">
-        <label class="lbl">Exam name<input class="m-exam" value="${esc(p.exam || p.name)}"></label>
-        <label class="lbl">Year<input class="m-year" inputmode="numeric" value="${esc(p.year || '')}" placeholder="2024"></label>
-        <label class="lbl">Level<select class="m-level">${['', 'District', 'State', 'ICDC', 'Practice', 'Demo'].map(l => `<option ${p.level === l ? 'selected' : ''} value="${l}">${l || 'Unknown'}</option>`).join('')}</select></label>
-      </div>
-      <p class="row"><button class="btn primary m-go" ${recs.length ? '' : 'disabled'}>Import ${recs.length} questions</button><button class="btn ghost m-x">Discard</button></p>
-    </div>`;
-  }).join('');
-  const metaOf = el => ({ exam: el.querySelector('.m-exam').value.trim(), year: el.querySelector('.m-year').value.trim(), level: el.querySelector('.m-level').value });
-  box.querySelectorAll('.pend[data-pid]').forEach(el => {
-    const p = S.pending.find(x => x.pid === el.dataset.pid);
-    el.querySelector('.m-x').onclick = () => { S.pending = S.pending.filter(x => x !== p); drawPending(); };
-    const ka = el.querySelector('.k-all'); if (ka) ka.onclick = () => { ka.disabled = true; applyKeyFile(p, null, matchImported(questions(), [...S.sources.values()].filter(x => x.origin === 'imported').map(x => x.id), p.keys)); };
-    if (p.isKey) { el.querySelector('.k-go').onclick = () => applyKeyFile(p, el.querySelector('.k-src').value); return; }
-    // keep typed metadata when the list redraws
-    el.querySelectorAll('input,select').forEach(i => i.onchange = () => Object.assign(p, metaOf(el)));
-    el.querySelector('.m-go').onclick = () => commitImport(p, metaOf(el));
-  });
-  const all = $('#import-all');
-  if (all) all.onclick = async () => {
-    const list = S.pending.filter(p => !p.busy && !p.isKey && (p.records || []).length);
-    all.disabled = true;
-    for (let i = 0; i < list.length; i++) {
-      const el = box.querySelector(`.pend[data-pid="${CSS.escape(list[i].pid)}"]`);
-      const meta = el ? metaOf(el) : { exam: list[i].exam || list[i].name, year: list[i].year || '', level: list[i].level || '' };
-      await commitImport(list[i], meta, `${i + 1} of ${list.length}`);
-    }
-    await sortNewAreas();
-    await uploadNow();
-    viewImport();
-  };
-}
-
-async function applyKeyFile(p, sourceId, found = null) {
-  if (!found) {
-    if (!sourceId) return toast('Choose which exam this key belongs to', true);
-    if (sourceId.startsWith('pending:')) {
-      const exam = S.pending.find(x => 'pending:' + x.pid === sourceId);
-      if (exam) usePendingKey(p, [{ exam, part: 1 }]);
-      return drawPending();
-    }
-    const fit = keyFit(questions(), sourceId, p.keys);
-    if (fit.known >= 8 && fit.agree < fit.known * 0.6) return toast(`Not applied: this key disagrees with ${fit.known - fit.agree} of ${fit.known} answers you already have for that exam, so it is probably for a different one.`, true);
-    found = [{ sourceId, keys: p.keys }];
-  }
-  let applied = 0, conflicts = 0; const all = new Map(), before = new Map(questions().map(q => [q.id, q.answer]));
-  for (const f of found) {
-    const { changed, report } = applyKeyToSource(questions(), f.sourceId, f.keys, 1);
-    changed.forEach(q => all.set(q.id, q)); applied += report.applied; conflicts += report.conflicts;
-    const src = S.sources.get(f.sourceId);
-    src.report = { ...(src.report || {}), keyFile: p.name, keyApplied: report.applied, keyConflicts: report.conflicts, keyUnmatched: report.unmatched };
-    src.report.missingKey = Math.max(0, (src.report.missingKey || 0) - report.applied);
-  }
-  toast(`Saving ${all.size} answers…`);
-  const errs = await putMany(S.store, 'questions', [...all.values()]);
-  await rescoreChanged(before);
-  await putMany(S.store, 'sources', found.map(f => S.sources.get(f.sourceId)));
-  await sortNewAreas();
-  S.pending = S.pending.filter(x => x !== p);
-  toast(errs.length ? `${errs.length} answers failed to save` : `Answer key applied to ${applied} questions${conflicts ? `, ${conflicts} conflicts` : ''}`, !!errs.length);
-  viewImport();
-}
-
-// Send an import to the account before saying it's done, so closing the tab is safe.
-async function uploadNow() {
-  const box = $('#pending');
-  const err = await S.store.settle((d, n) => { if (box) box.innerHTML = `<div class="panel"><p>Saving to your account: ${d} of ${n}. Keep this tab open.</p></div>`; });
-  toast(err ? 'Imported on this device, but not saved to your account yet: ' + err.message : 'Imported and saved. You won\'t need to do this again.', !!err);
-}
-
-async function commitImport(p, meta, batchLabel) {
-  const id = 'src_' + hash(meta.exam + '|' + meta.year + '|' + meta.level + '|' + (p.records || []).length + '|' + (p.testNumber || ''));
-  const source = { id, name: p.fromMulti || p.name, kind: p.kind || 'text', exam: meta.exam || p.name, year: meta.year || null, level: meta.level || null, testNumber: p.testNumber || null, origin: p.sample ? 'demo' : 'imported', importedAt: Date.now(), warnings: p.warnings || [] };
-  const recs = (p.records || []).map(r => ({ ...r, number: r.part > 1 ? `${r.part}-${r.number}` : r.number }));
-  const before = new Map(questions().map(q => [q.id, q.answer]));
-  const { changed, report } = mergeRecords(questions(), recs, source);
-  source.report = report;
-  const list = [...changed.values()];
-  list.forEach(q => S.questions.set(q.id, q));
-  S.sources.set(id, source);
-  S.pending = S.pending.filter(x => x !== p);
-  const prog = $('#pending');
-  const errs = await putMany(S.store, 'questions', list, (d, n) => { if (prog) prog.innerHTML = `<div class="panel"><p>${batchLabel ? `File ${esc(batchLabel)}: ` : ''}saving ${d} of ${n} questions…</p></div>`; });
-  source.report.saveErrors = errs.length;
-  await rescoreChanged(before);
-  await S.store.put('sources', source).catch(e => toast('Source not saved: ' + (e.message || e.code), true));
-  if (batchLabel) return;
-  await sortNewAreas();
-  await uploadNow();
-  if (errs.length) toast(`${errs.length} questions failed to save. See the report.`, true);
-  viewImport();
-  const el = document.querySelector(`[data-src="${CSS.escape(id)}"] details`); if (el) el.open = true;
-}
-
-function srcHTML(s) {
-  const r = s.report || {};
-  const linked = questions().filter(q => (q.occurrences || []).some(o => o.sourceId === s.id)), count = linked.length;
-  const open = linked.filter(q => q.answerStatus === 'missing').length; // now, not when it was imported
-  return `<li class="panel src" data-src="${esc(s.id)}">
-    <div class="row between"><div><b>${esc(s.exam || s.name)}</b><span class="muted small"> ${[s.year, s.level, s.testNumber ? 'Test ' + s.testNumber : ''].filter(Boolean).map(esc).join(' · ')}${s.importedAt ? ' · imported ' + fmtDate(s.importedAt) : ''}</span></div>
-    <button class="btn small ghost" data-rmsrc="${esc(s.id)}">Remove</button></div>
-    <details><summary>Import report: ${count} questions linked</summary>
-      <table class="rep"><tbody>
-        ${[['Records read', r.records], ['New questions', r.newQuestions], ['Exact duplicates of questions already in the bank', r.exactDuplicates], ['Same question, choices reordered', r.reordered], ['Already imported from this source', r.alreadyImported], ...(open ? [['Still without an answer', open]] : []), ['Conflicting answer keys', r.conflicts], ['Needs review (malformed)', r.needsReview], ['Possible matches flagged', r.similarTotal ?? (r.similar || []).length], ['Failed to save', r.saveErrors || 0], ...(r.keyFile ? [['Answers added from key file', r.keyApplied]] : [])].map(([k, v]) => `<tr><td>${k}</td><td>${v ?? 0}</td></tr>`).join('')}
-      </tbody></table>
-      ${(s.warnings || []).filter(w => open || !/No answer key found/.test(w)).map(w => `<p class="note">${esc(w)}</p>`).join('')}
-      ${(r.issues || []).length ? `<h4>Records needing review</h4><ul class="small">${r.issues.slice(0, 50).map(i => `<li>#${esc(i.number)}: ${esc(i.problems.join('; '))}. "${esc(i.preview)}"</li>`).join('')}</ul>` : ''}
-      ${(r.similar || []).length ? '<p class="small"><a href="#bank">Review possible matches in the question bank</a></p>' : ''}
-    </details>
-  </li>`;
-}
-
-async function removeSource(id) {
-  const changed = [], removed = [];
-  for (const q of questions()) {
-    if (!(q.occurrences || []).some(o => o.sourceId === id)) continue;
-    q.occurrences = q.occurrences.filter(o => o.sourceId !== id);
-    fromLibrary(q);
-    if (!q.occurrences.length) { removed.push(q.id); S.questions.delete(q.id); } else changed.push(q);
-  }
-  if (included.sources.has(id)) S.sources.set(id, included.sources.get(id));
-  else S.sources.delete(id);
-  await putMany(S.store, 'questions', changed);
-  await S.store.delMany('questions', removed);
-  await S.store.del('sources', id).catch(() => {});
-  toast(`Removed. ${removed.length} questions deleted, ${changed.length} kept because they also appear elsewhere.`);
-  viewImport();
 }
 
 // ---------------------------------------------------------------------------
@@ -1500,33 +1175,33 @@ function viewData() {
     </div>
     <div class="panel">
       <h2>Where it's saved</h2>
-      <p>Signed in as <b>${esc(S.me.email)}</b>. Your answers, notes and imports are saved to this account and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers.</p>
+      <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers.</p>
       <p class="row"><button class="btn" id="signout">Sign out</button></p>
     </div>
     <div class="panel">
       <h2>Use it without internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
       <p>On a phone, add Glass Bound to your home screen: open it in your browser, tap Share (iPhone) or the menu (Android), then <b>Add to Home Screen</b>. Open it from there once with internet and sign in. After that you can practice and see your progress anywhere.</p>
-      <p>Answers you give offline are saved on that device and go to your account the next time you open Glass Bound with internet. Importing PDFs and signing in or out need internet.</p>
+      <p>Answers you give offline are saved on that device and go to your account the next time you open Glass Bound with internet. You need internet to sign in or out.</p>
     </div>
     <div class="panel">
       <h2>Back up</h2>
-      <p>A backup holds your imports, edits, attempts and notes. The built-in questions load automatically when you sign in. Keep it private: it contains your study materials.</p>
+      <p>A backup holds your saved questions, edits, attempts and notes. The built-in questions load automatically when you sign in. Keep it private: it contains your study materials.</p>
       <p class="row"><button class="btn primary" id="export">Download backup</button><button class="btn" id="copy">Copy backup</button></p>
       <textarea id="exp-out" rows="4" hidden readonly aria-label="Backup data"></textarea>
     </div>
     <div class="panel">
       <h2>Restore</h2>
       <p>Restoring adds everything from a backup file and replaces items with the same id. Nothing else is deleted.</p>
-      <label class="drop small" for="restore"><input type="file" id="restore"><span>Choose a backup file or drop it here</span></label>
+      <label for="restore">Choose a backup (.json)</label><input type="file" id="restore" accept=".json,application/json">
       ${noteHTML()}
     </div>
     ${S.me.admin ? '' : `<div class="panel">
       <h2>Delete your account</h2>
-      <p>This removes your email, imports, answers, notes and challenges from the site for good. Download a backup first if you may want them back. Another device you use keeps its copy until you sign out there.</p>
+      <p>This removes your email, saved questions, answers, notes and challenges from the site for good. Download a backup first if you may want them back. Another device you use keeps its copy until you sign out there.</p>
       <p class="row"><button class="btn" id="erase">Delete my account</button></p>
     </div>`}
-    <div class="panel"><p class="muted small">A free study site, not made or endorsed by DECA. Anything you import is visible only to you. For practice before competition, not for use during a DECA event.</p></div>
+    <div class="panel"><p class="muted small">A free study site, not made or endorsed by DECA. For practice before competition, not for use during a DECA event.</p></div>
   </div></section>`;
   document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => {
     setTheme(b.dataset.themeSet);
@@ -1555,15 +1230,8 @@ function viewData() {
     try { await navigator.clipboard.writeText(data); toast('Backup copied. Paste it into a private note or file.'); }
     catch (e) { t.hidden = false; t.value = data; t.select(); toast('Copy was blocked. Select the text below and copy it.', true); }
   };
-  $('#restore').onchange = e => { const l = [...e.target.files]; e.target.value = ''; handleFiles(l); };
+  $('#restore').onchange = e => { const file = e.target.files[0]; e.target.value = ''; restoreFile(file); };
 }
-
-// A file dropped anywhere is read. Without this the browser would open the file in place of the site.
-const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-const dropBox = on => document.querySelectorAll('.drop').forEach(d => d.classList.toggle('over', on));
-addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); dropBox(true); } });
-addEventListener('dragleave', e => { if (!e.relatedTarget) dropBox(false); });
-addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dropBox(false); if (S.loaded) handleFiles([...e.dataTransfer.files]); });
 
 const TESTS = makeTests({
   S, $, main, esc, many, toast, fmtDate, confirmInline, ICON, DIFF, MODES, LEVEL_NAME, NO_AREA, questions, sessions, level, levelsHere,
@@ -1576,11 +1244,10 @@ const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
 const PLANNER = makePlan({ S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
 globalThis.appStarted = true; // js/offline.js checks this
-// js/offline.js asks before it loads a new version: false while files are waiting to be imported. Otherwise it saves what is
-// open, on this device at least, so the page comes back to the same place.
+// Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {
   if (!S.loaded) return true;
-  if (S.pending.length) return false;
+  if (S.restoring) return false;
   const P = S.practice, s = P?.session; if (s && !s.endedAt) { const q = S.questions.get(s.queue[P.look ?? s.idx]); if (q) await keepNote(q); if (isTest(s)) TESTS.spend(P); saveSession(s); }
   await sessionChain; return true;
 };
