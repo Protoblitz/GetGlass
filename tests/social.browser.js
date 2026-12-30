@@ -1,9 +1,10 @@
 // Sample questions, friend challenges between two people, topic gaps, the Account page and deleting an account, in a real browser.
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/social.browser.js
+import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const U = process.env.BASE || 'http://localhost:3457/', OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
+const U = localSite(), OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
 const person = async () => { const c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack)); return p; };
 const login = (p, email) => p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
