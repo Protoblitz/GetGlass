@@ -19,11 +19,19 @@ await p.evaluate(async email => {
   const T = ['Pricing', 'Promotion', 'Selling'], ago = Date.now() - 4 * 864e5;
   const puts = Array.from({ length: 60 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which of these choices is the right one?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % 3] }]);
   puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: ago, endedAt: ago + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'B', correct: false, confidence: 'unsure', ms: 9, at: ago + i })) }], ['meta', { id: 'settings', hotkeys: true }]);
-  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
+  await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
   localStorage.setItem('study-set', JSON.stringify({ mode: 'mixed', n: 20 })); localStorage.setItem('study-test', JSON.stringify({ n: 100, minutes: 0 })); // as the old version left them
 }, me);
 await p.reload(); await p.waitForSelector('body.in');
-const titles = []; for (const h of ['today', 'plan', 'practice', 'test', 'bank', 'import', 'progress', 'mistakes', 'data']) { await p.goto(U + '#' + h); await p.waitForTimeout(80); titles.push(await p.title()); }
+const titles = []; for (const h of ['today', 'plan', 'practice', 'test', 'bank', 'progress', 'mistakes', 'data']) { await p.goto(U + '#' + h); await p.waitForTimeout(80); titles.push(await p.title()); }
+assert.equal(await p.locator('a[href="#import"]').count(), 0);
+assert.equal(await p.locator('input[type=file]').count(), 1);
+const restore = p.locator('#restore');
+await restore.setInputFiles({ name: 'exam.json', mimeType: 'application/json', buffer: Buffer.from('{"questions":[]}') });
+await p.waitForFunction(() => /backup/i.test(document.querySelector('[data-file-note]')?.textContent || ''));
+const [download] = await Promise.all([p.waitForEvent('download'), p.click('#export')]);
+await restore.setInputFiles(await download.path());
+await p.waitForFunction(() => /Restored/.test(document.querySelector('[data-file-note]')?.textContent || ''));
 assert.deepEqual([...new Set(titles)], ['Glass Bound']); console.log('ok  the browser title is Glass Bound on every page');
 
 await p.goto(U + '#practice'); await p.waitForSelector('#mixer');

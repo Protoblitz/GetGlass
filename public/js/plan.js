@@ -86,7 +86,7 @@ export function makePlan(app) {
 
   function view() {
     const { p } = app.note(), next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
-    if (!p.total) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#import">Import exams</a></p></div></section>'; return; }
+    if (!p.total) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
     const over = p.daysLeft <= 0, t = p.today;
     const line = over ? 'State is here, so there is nothing left to plan.' : !c ? `${many(p.daysLeft, 'day')} to State. Pick how much you want to cover.`
       : next ? `Starts ${dayName(next.day)} with ${next.goal ? `${next.goal} questions` : 'a day off'}. Nothing is asked of you before then.`

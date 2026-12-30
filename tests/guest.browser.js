@@ -25,7 +25,7 @@ await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSele
 await answer(a, 2); await a.reload(); await a.waitForSelector('.choice'); assert.match(await a.innerText('.qhead'), /Question 4 of/); console.log('ok  one click to the first of 20 samples, and a reload keeps the place');
 for (const h of ['plan', 'bank', 'import', 'progress', 'data', 'test', 'challenge', 'people', 'cards']) { await a.evaluate(h => { location.hash = h; }, h); await a.waitForSelector('.keep'); assert.match(await main(a), /of 3 right/, h); assert.equal(await a.$('#mixer, input[type=file]'), null, h); }
 assert.deepEqual(await a.$$eval('nav a, #gear', l => l.filter(x => x.offsetParent).map(x => x.textContent.trim())), ['Home', 'Sign in']); await shot(a, 'home'); console.log('ok  every other page leads back to the guest page');
-await a.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['1. x'], 'x.txt', { type: 'text/plain' })); dispatchEvent(new DragEvent('drop', { dataTransfer: d })); }); await a.waitForFunction(() => /Sign in to import/.test(document.querySelector('#toast').textContent));
+assert.equal(await a.locator('input[type=file], a[href="#import"]').count(), 0);
 assert.deepEqual([...new Set(a.calls)], ['GET /api/me']); console.log('ok  nothing sent to the server');
 await a.click('nav .gi'); await a.waitForSelector('.signin'); assert.match(await main(a), /guest answers move/); await a.goBack(); await a.waitForSelector('.keep'); console.log('ok  back from the sign-in page to the same answers');
 await a.click('#go'); await a.waitForSelector('.choice'); await answer(a, 2);
