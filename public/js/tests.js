@@ -81,7 +81,7 @@ export function makeTests(app) {
 
   function view() {
     if (!app.questions().some(scorable)) {
-      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#import">Import exams</a><a class="btn" href="#challenge">Challenge a friend</a></p></div></section>';
+      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#today">Back to Home</a><a class="btn" href="#challenge">Challenge a friend</a></p></div></section>';
       return;
     }
     if (!T) load({ ...lastRecipe(), picked: [], without: [], each: false }); else draft();

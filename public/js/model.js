@@ -314,73 +314,6 @@ export const unsureKey = q => q.answerStatus === 'claude' && !!q.answerUnsure &&
 export const officialKey = q => ['verified', 'source', 'original-demo'].includes(q.answerStatus);
 export const countsIn = (q, officialOnly = false) => !unsureKey(q) && (!officialOnly || officialKey(q));
 
-// How well a key fits an imported exam, judged on questions whose answer is already known
-// from another exam. open = questions the key would give an answer for the first time.
-export function keyFit(questions, sourceId, keys) {
-  const r = { known: 0, agree: 0, open: 0 };
-  for (const q of questions) for (const o of q.occurrences || []) {
-    if (o.sourceId !== sourceId) continue;
-    const k = keys[`1:${o.number}`]; if (!k) continue;
-    const canon = o.order ? o.order['ABCD'.indexOf(k.answer)] : k.answer;
-    if (q.answerStatus === 'missing' || q.answerStatus === 'claude') r.open++;
-    else if (scorable(q)) { r.known++; if (q.answer === canon) r.agree++; }
-  }
-  return r;
-}
-// Finds which imported exams a key file belongs to, whatever its order. A key can hold
-// several exams (numbering restarts) or run straight through (1 to 500 for five exams of
-// 100). A wrong key agrees about a quarter of the time, so 8+ known answers at 90% is a
-// safe match. Returns [{sourceId, keys, known, agree, open}].
-export function matchImported(questions, sourceIds, keys) {
-  const blocks = new Map();
-  const size = Math.max(0, ...Object.keys(keys).map(k => +k.split(':')[1]));
-  for (const [k, v] of Object.entries(keys)) {
-    const [p, n] = k.split(':').map(Number);
-    const h = size > 100 ? Math.floor((n - 1) / 100) : 0;
-    const id = p + '/' + h;
-    if (!blocks.has(id)) blocks.set(id, {});
-    blocks.get(id)[`1:${n - h * 100}`] = v;
-  }
-  const out = [];
-  for (const block of blocks.values()) {
-    const fits = sourceIds.map(sourceId => ({ sourceId, keys: block, ...keyFit(questions, sourceId, block) }))
-      .filter(f => f.open && f.known >= 8 && f.agree >= f.known * 0.9);
-    if (fits.length === 1 && !out.some(o => o.sourceId === fits[0].sourceId)) out.push(fits[0]);
-  }
-  return out;
-}
-
-// Apply a separate answer-key file to questions already imported from one source.
-// keys: {"<part>:<number>": {answer, explanation, pi, piText, refs}}; part is 1 unless the source was part of a multi-exam file.
-export function applyKeyToSource(questions, sourceId, keys, part = 1, now = Date.now()) {
-  const report = { applied: 0, conflicts: 0, unmatched: 0 };
-  const changed = [];
-  const seen = new Set();
-  for (const q of questions) {
-    for (const o of q.occurrences || []) {
-      if (o.sourceId !== sourceId) continue;
-      const num = typeof o.number === 'string' && o.number.includes('-') ? +o.number.split('-')[1] : +o.number;
-      const k = keys[`${part}:${num}`];
-      if (!k) continue;
-      seen.add(`${part}:${num}`);
-      o.answer = k.answer;
-      const idx = 'ABCD'.indexOf(k.answer);
-      const canon = o.order ? o.order[idx] : k.answer;
-      const before = q.answerStatus;
-      if (q.answerStatus === 'missing') { q.answer = null; }
-      reconcileAnswer(q, canon, report);
-      if (q.answerStatus === 'conflict' && before !== 'conflict') { /* counted in reconcile */ }
-      if ((!q.explanation || q.explanationProvenance === 'unofficial') && k.explanation) { q.explanation = k.explanation; q.explanationProvenance = 'source'; }
-      if (!q.pi && k.pi) { q.pi = k.pi; q.piText = k.piText || ''; }
-      if (openIA(q) && q.pi) { const ia = iaFromPI(q.pi); if (ia) { q.ia = ia; q.iaProvenance = 'pi-code'; } }
-      if ((!q.refs || !q.refs.length) && k.refs) q.refs = k.refs;
-      q.updatedAt = now; report.applied++; changed.push(q);
-    }
-  }
-  report.unmatched = Object.keys(keys).filter(k => k.startsWith(part + ':') && !seen.has(k)).length;
-  return { changed, report };
-}
-
 export function recordIssues(r) {
   const issues = [];
   if (!r.stem || !r.stem.trim()) issues.push('No question text');
@@ -522,49 +455,6 @@ function reconcileAnswer(q, canon, report) {
     q.answerStatus = 'conflict';
     report.conflicts++;
   }
-}
-
-// Fills questions that have no key with Claude's answers: { fingerprint: { answer: choice text, unsure, yours } }.
-// yours marks an answer the person picked over Claude's; an official key still replaces it.
-// why is an unofficial explanation. It is added to any question without one whose answer is the one it explains, also with an official key.
-// Matched by choice text, because letters depend on which exam was imported first.
-export function applyClaudeAnswers(questions, answers, now = Date.now()) {
-  const changed = [];
-  for (const q of questions) {
-    const a = Object.hasOwn(answers, q.fp) && answers[q.fp];
-    if (!a || (q.issues && q.issues.length)) continue;
-    const c = q.choices.find(c => normText(c.text) === normText(a.answer)); if (!c) continue;
-    let hit = false; const open = !a.keyed && ['missing', 'claude'].includes(q.answerStatus);
-    if (open && !(q.answer === c.key && q.answerStatus === 'claude' && !!q.answerUnsure === !!a.unsure && !!q.answerYours === !!a.yours)) {
-      if (q.explanationProvenance === 'unofficial' && q.answer !== c.key) { q.explanation = ''; q.explanationProvenance = null; }
-      q.answer = c.key; q.answerStatus = 'claude'; q.answerUnsure = !!a.unsure; q.answerYours = !!a.yours; hit = true;
-    }
-    if (a.why && q.answer === c.key && (!q.explanation || q.explanationProvenance === 'unofficial') && q.explanation !== a.why) { q.explanation = a.why; q.explanationProvenance = 'unofficial'; hit = true; }
-    if (hit) { q.updatedAt = now; changed.push(q); }
-  }
-  return changed;
-}
-// Recognises the private answers file by its contents. Returns { answers }, { problem } with what to do
-// instead (its reading copy looks like an exam's answer key and must never be used as one), or null.
-export function readAnswersFile(text) {
-  const t = String(text).replace(/^\uFEFF/, '').trim();
-  if (/^# (Claude's answers to the \d+ questions|\d+ questions without an answer key)/.test(t)) return { problem: 'That is the copy for reading. Pick the .json file that came with it instead.' };
-  if (!t.startsWith('{') || !t.slice(0, 2000).includes('glass-bound-answers')) return null;
-  try { const d = JSON.parse(t); if (d.app === 'glass-bound-answers' && d.answers && typeof d.answers === 'object') return { answers: d.answers }; if (d.app !== 'glass-bound-answers') return null; } catch (e) { /* cut short or edited */ }
-  return { problem: 'That answers file is damaged or incomplete. Download it again and pick the new copy.' };
-}
-// Marks past answers again for questions whose answer changed. Returns the sessions that changed.
-export function rescore(sessions, questions) {
-  const byId = new Map(questions.map(q => [q.id, q])), changed = [];
-  for (const s of sessions) {
-    let hit = false;
-    for (const it of s.items || []) {
-      const q = byId.get(it.qid); if (!q || !it.choice || !scorable(q)) continue;
-      const ok = it.choice === q.answer; if (it.correct !== ok) { it.correct = ok; hit = true; }
-    }
-    if (hit) changed.push(s);
-  }
-  return changed;
 }
 
 // Link two questions into one family (user-confirmed). Returns changed questions.

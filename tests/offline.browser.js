@@ -56,10 +56,10 @@ const answer = async (page, n) => { for (let i = 0; i < n; i++) { await page.loc
 try {
   await serve(v1);
   let [c, p] = await device();
-  await p.evaluate(async () => { // 30 made-up questions
+  await p.evaluate(async email => { // 30 made-up questions
     const puts = Array.from({ length: 30 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'f' + i, stem: `Made-up question number ${i}?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: 'Pricing' }]);
-    const r = await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
-  });
+    const r = await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) }); if (!r.ok) throw new Error(await r.text());
+  }, me);
   await p.reload(); await home(p); await ready(p); await pill(p, 'Saved');
   const urls = await p.evaluate(async () => { const o = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) o.push(new URL(r.url).pathname); return o; });
   assert.ok(urls.length > 10 && !urls.some(u => u.startsWith('/api'))); ok(`copy saved, ${urls.length} files, nothing from /api`);
