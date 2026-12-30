@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 const skip = !configureTestDatabase() && 'run with sh scripts/testdb.sh npm test';
-process.env.ADMIN_EMAIL = 'Owner@Example.com'; process.env.GOOGLE_CLIENT_ID = 'test-client'; process.env.QUOTA_BYTES = '200000'; process.env.JOIN_PER_DAY = '10';
+process.env.ADMIN_EMAIL = 'Owner@Example.com'; process.env.GOOGLE_CLIENT_ID = 'test-client'; process.env.QUOTA_BYTES = '360000'; process.env.JOIN_PER_DAY = '10';
 const { server } = await import('../scripts/dev.js');
 const { useKeysForTests } = await import('../server/auth.js');
 const { generateKeyPair, SignJWT } = await import('jose');
@@ -13,12 +13,14 @@ useKeysForTests(real.publicKey);
 const { getPool, closePool } = await import('../server/db.js');
 let base;
 const client = (ip = '10.0.0.1') => {
-  const jar = {};
+  const jar = {}; let account;
   return async (method, path, body, headers = {}) => {
-    const r = await fetch(base + '/api' + path, { method, headers: { 'x-real-ip': ip, cookie: Object.entries(jar).map(x => x.join('=')).join('; '), ...(method === 'POST' ? { 'content-type': 'application/json', origin: base } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(base + '/api' + path, { method, headers: { ...(account ? { 'x-study-account': encodeURIComponent(account) } : {}), 'x-real-ip': ip, cookie: Object.entries(jar).map(x => x.join('=')).join('; '), ...(method === 'POST' ? { 'content-type': 'application/json', origin: base } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
     const set = r.headers.getSetCookie();
     for (const c of set) { const [k, v] = c.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; }
-    return { status: r.status, set: set.join('\n'), ...(await r.json()) };
+    const data = await r.json();
+    if (path === '/login' && data.me) account = data.me.email;
+    return { status: r.status, set: set.join('\n'), ...data };
   };
 };
 // Signs in the way Google's button does, with any part of the token changed.
@@ -65,6 +67,13 @@ test('friends are not admins', { skip }, async () => {
   for (const [m, p] of [['GET', '/members'], ['POST', '/members/unblock'], ['POST', '/members/block'], ['POST', '/members/delete']]) assert.equal((await amy(m, p, m === 'POST' ? { email: 'owner@example.com' } : undefined)).status, 403, p);
 });
 
+test('a tab cannot sync under a different login', { skip }, async () => {
+  const headers = { 'x-study-account': encodeURIComponent('ben@example.com') };
+  assert.equal((await amy('GET', '/docs', null, headers)).status, 409);
+  assert.equal((await amy('POST', '/docs', { puts: [['meta', { id: 'wrong' }]] }, headers)).status, 409);
+  assert.equal((await amy('GET', '/docs', null, { 'x-study-account': '' })).status, 409);
+});
+
 test('saved items sync back to their owner and nobody else', { skip }, async () => {
   const r = await amy('POST', '/docs', { puts: [['questions', { id: 'q1', stem: 'A\0B \ud83d "\\u0000"' }], ['meta', { id: 'settings', level: 'ICDC' }]] });
   assert.equal(r.saved, 2); assert.equal(r.prev, '0');
@@ -86,6 +95,21 @@ test('an old tab cannot erase answers added on another device', { skip }, async 
   const r = await amy('POST', '/docs', { puts: [s(3)] });
   assert.equal(r.saved, 0); assert.equal(r.kept[0][2].items.length, 5);
   assert.equal((await amy('POST', '/docs', { puts: [s(6)] })).saved, 1);
+});
+
+test('an update only uses the space left after replacing the old copy', { skip }, async () => {
+  const save = text => amy('POST', '/docs', { puts: [['questions', { id: 'replace', text }]] });
+  assert.equal((await save('a'.repeat(185000))).status, 200);
+  assert.equal((await save('b'.repeat(185000))).status, 200);
+  assert.equal((await amy('POST', '/docs', { dels: [['questions', 'replace']] })).status, 200);
+  const marker = (await amy('GET', '/docs')).docs.find(([, id]) => id === 'replace');
+  assert.equal(marker[2], null);
+});
+
+test('deletion markers count toward storage and a rejected batch leaves no changes', { skip }, async () => {
+  const dels = Array.from({ length: 3000 }, (_, i) => ['meta', 'removed' + i]);
+  assert.equal((await ben('POST', '/docs', { dels })).status, 507);
+  assert.ok(!(await ben('GET', '/docs')).docs.some(([, id]) => id.startsWith('removed')));
 });
 
 test('large accounts download in pages and full accounts are refused', { skip }, async () => {

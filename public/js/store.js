@@ -12,12 +12,18 @@ const BATCH_BYTES = 1_500_000, BATCH_DOCS = 800;
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 // `wait`: give up after this many milliseconds, as if offline. A weak signal can otherwise hang for a minute.
-export async function api(method, path, body, wait) {
+export async function api(method, path, body, wait, account) {
+  const headers = body ? { 'Content-Type': 'application/json' } : {};
+  if (account) headers['X-Study-Account'] = encodeURIComponent(account);
   let res; const stop = new AbortController(), t = wait && setTimeout(() => stop.abort(), wait);
   try {
-    res = await fetch('/api' + path, { method, signal: stop.signal, credentials: 'same-origin', cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch('/api' + path, { method, signal: stop.signal, credentials: 'same-origin', cache: 'no-store', headers, body: body ? JSON.stringify(body) : undefined });
   } catch (e) { throw new ApiError(0, 'You seem to be offline.'); } finally { clearTimeout(t); }
   let data = null; try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (account && res.status === 409) {
+    // A different login can arrive before this tab gets its storage event.
+    globalThis.dispatchEvent(new Event('study-account-changed'));
+  }
   if (!res.ok || !data) throw new ApiError(res.ok ? 502 : res.status, (data && data.error) || 'The site is having trouble. Try again in a moment.');
   return data;
 }
@@ -47,7 +53,12 @@ function openDb(email) {
   });
 }
 export function forgetDevice(email) {
-  return new Promise(res => { const r = indexedDB.deleteDatabase(dbName(email)); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.deleteDatabase(dbName(email));
+    r.onsuccess = () => resolve();
+    r.onerror = () => reject(new Error('Could not clear saved data on this device.'));
+    r.onblocked = () => reject(new Error('Close other GlassBound tabs and try again.'));
+  });
 }
 
 // onStatus('saved' | 'saving' | 'offline' | 'signedout' | 'error', message)
@@ -133,7 +144,7 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
   async function pull() {
     let n = 0;
     for (;;) {
-      const r = await api('GET', '/docs?since=' + (await kvGet('seq') || '0'));
+      const r = await api('GET', '/docs?since=' + (await kvGet('seq') || '0'), null, 0, email);
       if (r.docs.length) {
         const fresh = await applyRemote(r.docs);
         n += r.docs.length;
@@ -165,7 +176,7 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
       return out;
     });
     if (!batch.sent.length) return false;
-    const r = await api('POST', '/docs', { puts: batch.puts, dels: batch.dels });
+    const r = await api('POST', '/docs', { puts: batch.puts, dels: batch.dels }, 0, email);
     await tx(['outbox'], 'readwrite', async s => { // keep anything that changed again while it was being sent
       for (const [k, stamp] of batch.sent) if (await reqP(s('outbox').get(k)) === stamp) s('outbox').delete(k);
     });
@@ -218,8 +229,8 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
   const load = local ? null : (async () => {
     const e = await flush();
     if (!e) { await pull(); if (!opening) onStatus('saved'); }
-    else if (e.status === 401) throw e;
-  })().catch(e => { if (opening && (e.status === 401 || !had)) throw e; trouble(e); });
+    else if (e.status === 401 || e.status === 409) throw e;
+  })().catch(e => { if (e.status === 409 || opening && (e.status === 401 || !had)) throw e; trouble(e); });
   if (local) onStatus('saved');
   else if (had) { if (await Promise.race([load, new Promise(res => setTimeout(res, patience, 'slow'))]) === 'slow') onStatus('offline'); }
   else await load;
