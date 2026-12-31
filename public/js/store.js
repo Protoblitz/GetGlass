@@ -1,5 +1,5 @@
-// Saving. Every change is written to this browser first, then sent to the person's own
-// account on the server, so practice keeps working through a dropped connection.
+// Save study progress in the browser before syncing it to the signed-in account.
+// Remembered devices keep an offline copy. Shared devices keep work in memory.
 //   all(coll), get(coll, id), put(coll, doc), putMany(coll, docs), del(coll, id)
 //   patch(coll, id, fields) changes only those fields of what is saved, so an edit made in another tab or on another device stays
 // Collections: questions, sessions, sources, meta.
