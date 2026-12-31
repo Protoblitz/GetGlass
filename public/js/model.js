@@ -634,6 +634,8 @@ export function standings(questions, sessions) {
   }
   return out;
 }
+// A performance indicator's name, without the curriculum codes some files put after it.
+export const piLabel = t => String(t || '').replace(/\s*\([A-Z]{2}(, ?[A-Z]{2})*\).*$/, '').replace(/[.\s]+$/, '').trim();
 // The performance indicators someone misses most, worst first: { pi, name, right, n, ids }. Each question counts once, by its latest
 // answer, so what has been fixed since drops out. Two wrong are needed before one is named, since one can be bad luck.
 export function weakSkills(questions, sessions, most = 6) {
@@ -642,7 +644,7 @@ export function weakSkills(questions, sessions, most = 6) {
   for (const q of questions) {
     if (!q.pi || !scorable(q)) continue;
     if (!by.has(q.pi)) by.set(q.pi, { pi: q.pi, ia: q.ia, texts: new Map(), right: 0, n: 0, ids: [] });
-    const p = by.get(q.pi), t = String(q.piText || '').replace(/\s*\([A-Z]{2}(, ?[A-Z]{2})*\).*$/, '').replace(/[.\s]+$/, '').trim(); p.ids.push(q.id); if (t) p.texts.set(t, (p.texts.get(t) || 0) + 1);
+    const p = by.get(q.pi), t = piLabel(q.piText); p.ids.push(q.id); if (t) p.texts.set(t, (p.texts.get(t) || 0) + 1);
   }
   for (const a of last.values()) { const p = by.get(byId.get(a.qid).pi); if (p) { p.n++; if (a.correct) p.right++; } }
   return [...by.values()].filter(p => p.n - p.right >= 2).sort((a, b) => estAccuracy(a.right, a.n) - estAccuracy(b.right, b.n) || b.n - a.n).slice(0, most)
