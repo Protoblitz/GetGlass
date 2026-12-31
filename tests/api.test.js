@@ -81,7 +81,14 @@ test('shared logins expire after inactivity and delayed logout leaves a newer lo
   const first = await google(other, 'amy@example.com');
   assert.doesNotMatch(first.set.split('\n')[0], /Max-Age|Expires/i);
   assert.equal(first.remember, false);
+  const idleSeconds = async () => {
+    const token = sha256(first.set.split(';')[0].split('=')[1]);
+    const { rows } = await getPool().query('select extract(epoch from idle_until - now()) as seconds from logins where token_hash = $1', [token]);
+    return Number(rows[0].seconds);
+  };
+  assert.ok(Math.abs(await idleSeconds() - 3600) < 10);
   assert.equal((await other('POST', '/activity', { session: first.session })).status, 200);
+  assert.ok(Math.abs(await idleSeconds() - 3600) < 10);
   await getPool().query("update logins set idle_until = now() - interval '1 second' where token_hash = $1", [sha256(first.set.split(';')[0].split('=')[1])]);
   assert.equal((await other('GET', '/me')).me, null);
   assert.equal((await other('POST', '/activity', { session: first.session })).status, 401);
