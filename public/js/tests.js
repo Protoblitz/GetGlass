@@ -103,7 +103,7 @@ export function makeTests(app) {
     $('#maker').innerHTML = `
     ${T.id ? '<div class="row between headrow"><h1>Edit test</h1><button class="link" id="fresh">New test</button></div>' : tabs('test')}
     ${T.id ? '' : shelf()}
-    ${T.id ? '' : `${exams()}<h2 class="build">Build your own</h2>${friendRow()}`}
+    ${T.id ? '' : `${exams()}<div class="test"><div><b>Exam day</b><span>A full timed test with no Exit button</span></div><p><button class="btn small" id="examday">Start</button></p></div><h2 class="build">Build your own</h2>${friendRow()}`}
     ${group('Pick from', `<div class="chips">${modes.map(k => chip('mode', k, MODES[k][0], r.mode === k)).join('')}</div>`)}
     ${group('Difficulty <span class="muted small">(estimated)</span>', `<div class="chips">${chip('diff', '', 'Any', !r.split)}${DIFFICULTIES.map(d => chip('diff', d, DIFF[d], r.split?.[d])).join('')}</div>${DIFFICULTIES.filter(d => r.split?.[d]).length > 1 ? `<div class="tset three">${DIFFICULTIES.map(d => `<div><span>${DIFF[d]}</span>${num('split', d, r.split[d], DIFF[d])}</div>`).join('')}</div>` : ''}`)}
     ${levels.length > 1 ? group('Exam level', `<div class="chips">${chip('exam', '', 'Any', !r.exam.length)}${levels.map(l => chip('exam', l, levelName(l), r.exam.includes(l))).join('')}</div>`) : ''}
@@ -259,6 +259,7 @@ export function makeTests(app) {
     if ($('#moreex')) $('#moreex').ontoggle = () => { more = $('#moreex').open; };
     const on = (k, fn) => all(`#maker [data-${k}]`).forEach(b => b.onclick = () => fn(b.dataset[k], b));
     on('resume', id => resume(id));
+    if ($('#examday')) $('#examday').onclick = () => { const queue = mockQueue(); start({ queue, r: { ...mock(), n: queue.length, minutes: paceFor(queue.length), strict: true }, name: 'Exam day' }); };
     on('end', (id, b) => { if (app.confirmInline(b, 'Tap again to hand it in')) { const s = S.sessions.get(id); S.practice = { session: s }; handIn(); } });
     on('same', id => { const t = S.meta[id]; start({ queue: t.queue, r: t.r, name: t.name, testId: id }); });
     on('new', id => { const t = S.meta[id]; again(t.r, t.name, id, t.queue); });
@@ -315,7 +316,7 @@ export function makeTests(app) {
     <section class="study taking ${S.hideNums ? 'shut' : ''}">
       ${app.numsPanel(nums, 'Questions in this test', P.check ? '' : '<button class="btn small" id="done">Finish test</button>')}
       <div class="q">
-        <div class="qhead"><button id="quit">Exit</button>${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button>`}</div>
+        <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button>`}</div>
         ${P.check ? `<h1 class="check" tabindex="-1">Hand it in?</h1><p class="lead">${[blank ? `${many(blank, 'question')} ${blank === 1 ? 'is' : 'are'} blank` : 'Every question is answered', flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} flagged` : ''].filter(Boolean).join(', and ')}.</p>
         <div class="act"><button class="guess" id="back">Keep working</button>${blank ? '<button class="guess" id="first">Go to the first blank</button>' : ''}<button class="btn primary" id="hand">Hand in</button></div>` : `
         ${app.keyNote(q)}<h1 class="stem" tabindex="-1">${esc(q.stem)}</h1>

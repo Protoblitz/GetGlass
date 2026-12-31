@@ -1,5 +1,6 @@
 // UI layer. Renders views into <main> from the in-memory state, saves through store.js.
 import {
+  piLabel,
   COMPETITION, BLUEPRINTS, ACTIVE_BLUEPRINT, IAS, scorable, mergeRecords, iaStats, recommend, pickQuestions,
   annotateAttempts, allAttempts, scoreSession, localISO, daysBetween, linkFamily, unlinkFamily, matchIA, iaFromPI,
   predictAreas, sortQuestions, nearIdentical, reviewPlan, reviewCounts, homeStats, resumeAt, shownChoices, showing, soundSession, openIA,
@@ -18,7 +19,9 @@ import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
 import { streak, dailyGoal } from './streak.js';
-import { makeProfile, applyLook, startPage } from './profile.js';
+import { makeProfile, applyLook, startPage, cardOrder } from './profile.js';
+import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
+import { makePairs } from './pairs.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -359,7 +362,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, pairs: () => PAIRS_PAGE.view(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
   if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
@@ -370,7 +373,7 @@ function route() {
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
+  const tab = { pairs: 'skills', people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
   document.querySelectorAll('#sections a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   placeInShell(name, tab);
   document.body.classList.remove('studying');
@@ -380,7 +383,7 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
+const CRUMBS = { pairs: ['skills', 'Flashcards', 'Confusing pairs'], cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'data' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
@@ -464,7 +467,8 @@ function viewToday() {
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
-  const daily = dailyGoal(S.meta.settings.daily), run = streak(sessions(), daily);
+  const daily = dailyGoal(S.meta.settings.daily), run = streak(sessions(), daily, new Date(), !!S.meta.settings.freeze);
+  const byToday = S.meta.settings.glassOf === 'today', level1 = byToday ? Math.min(1, t?.goal ? t.done / t.goal : run.today / daily) : share;
   if (pick) title = 'Pick your plan';
   else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice anyway'; }
   else if (!p.choice || days <= 0) title = 'Practice';
@@ -492,7 +496,7 @@ function viewToday() {
   main.innerHTML = `
   <section class="band today"><div class="wrap dash">
     <div class="now">
-      ${glass(share)}
+      ${glass(level1, byToday ? "Fills with today's goal" : 'Fills as you learn questions')}
       <h1>${title}</h1>
       <dl class="props">
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
@@ -505,9 +509,10 @@ function viewToday() {
         : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
       ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
     </div>
-    ${S.meta.settings.graphs === false ? '' : graphs(h, exam)}
+    ${homeCards(h, exam)}
   </div></section>`;
-  pour(share); drawGraphs(h);
+  pour(level1); if (S.meta.settings.graphs !== false) drawGraphs(h);
+  bindCards();
   PLANNER.bindOptions(() => { route(); scrollTo(0, 0); });
   $('#go').onclick = () => { if (set) resumeSet(set.id); else startToday(); };
   document.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => resumeSet(b.dataset.resume));
@@ -515,6 +520,22 @@ function viewToday() {
   if ($('#warm')) $('#warm').onclick = () => startSession({ mode: 'mixed', n: warm.length, only: new Set(warm), label: WARMUP });
   const stop = $('#stop'); if (stop) stop.onclick = () => endSet(set.id);
   bindStart();
+}
+// The cards under today, in the order and choice made on the profile.
+const weakTopics = () => iaStats(scored(), sessions(), level()).rows.filter(r => r.items && r.bankScorable).sort((a, b) => (a.firstN ? a.firstK / a.firstN : 1) - (b.firstN ? b.firstK / b.firstN : 1) || b.items - a.items).slice(0, 3).map(r => r.ia);
+function homeCards(h, exam) {
+  const hide = S.meta.settings.homeHide || [], card = (title, body) => `<section class="hc"><h2>${title}</h2>${body}</section>`;
+  const make = {
+    study: () => card('Quick study', '<p class="row"><button class="btn small" id="drill">Drill my weak topics</button><button class="btn small" id="quick">I have 5 minutes</button><a class="btn small" href="#pairs">Confusing pairs</a></p>'),
+    week: () => { const w = recap(sessions()), why = whyCounts(sessions()); return w.now.n || w.before.n ? card('This week', `<p>${many(w.now.n, 'answer')}${w.now.right === null ? '' : `, ${w.now.right}% right`}. <span class="muted">The week before: ${w.before.n}${w.before.right === null ? '' : `, ${w.before.right}% right`}.</span></p>${why.length ? `<p class="muted">Why you miss: ${why.map(([k, n]) => `${WHY[k]} ${n}`).join(', ')}.</p>` : ''}`) : ''; },
+    score: () => { const p = predicted(iaStats(scored(), sessions(), level()).rows); return card('Predicted score', p ? `<p><b class="big">${p.score}</b> out of 100 <span class="muted">likely ${p.low} to ${p.high}</span></p><p class="muted small">An estimate from your first tries, weighted by topic. It isn't an official score.</p>` : '<p class="muted">Shows after 30 first tries.</p>'); },
+    graphs: () => S.meta.settings.graphs === false ? '' : graphs(h, exam),
+  };
+  return `<div class="cards">${cardOrder(S.meta.settings).filter(k => !hide.includes(k)).map(k => make[k]()).join('')}</div>`;
+}
+function bindCards() {
+  if ($('#drill')) $('#drill').onclick = () => startSession({ mode: 'adaptive', n: 10, ia: weakTopics() });
+  if ($('#quick')) $('#quick').onclick = () => startSession({ mode: 'adaptive', n: quickSize(sessions()) });
 }
 async function trySamples(n) {
   if ($('#sample')) $('#sample').disabled = true;
@@ -694,6 +715,7 @@ function viewPractice() {
         ${q.explanation ? `<p><b>${q.explanationProvenance === 'unofficial' ? 'Unofficial explanation:' : "Why it's right:"}</b> ${esc(q.explanation)}</p>` : '<p class="muted">No explanation for this one yet. Try writing your own in the note below.</p>'}
         ${yours ? `<p><b>Why yours is wrong:</b> ${esc(yours)}</p>` : ''}
         ${past ? '' : nextReview(q)}
+        ${past || right || S.me.guest ? '' : `<div class="chips" role="group" aria-label="Why did you miss it?">${Object.entries(WHY).map(([k, l]) => `<button type="button" class="chip" data-why="${k}" aria-pressed="${s.items[s.items.length - 1]?.why === k}">${l}</button>`).join('')}</div>`}
         ${others.length ? `<details class="more"><summary>Why the other${others.length > 1 ? 's are' : ' is'} wrong</summary><ul>${others.map(c => `<li><b>${esc(c.text)}:</b> ${esc(dis[c.key])}</li>`).join('')}</ul></details>` : ''}
         <details class="more" ${q.notes ? 'open' : ''}><summary>${q.notes ? 'Your note' : 'Add a note'}</summary><textarea id="note" rows="2" aria-label="Your note on this question" placeholder="In your own words: why is the answer right?">${esc(q.notes)}</textarea><p></p></details>
         <details class="more"><summary>About this question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
@@ -719,6 +741,7 @@ function viewPractice() {
   if ($('#done')) $('#done').onclick = () => { keepNote(q); S.showNums = false; finish(); scrollTo(0, 0); };
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
+  document.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { keepNote(q); const item = s.items[s.items.length - 1]; item.why = b.dataset.why; saveSession(s); viewPractice(); $(`[data-why="${item.why}"]`).focus({ preventScroll: true }); });
 }
 
 // The numbered boxes, in both modes. Beside the question on wide screens, where Hide leaves a Show button in their
@@ -769,6 +792,7 @@ function reveal(q, sure) {
   topUp(s, correct ? 0 : STUDY.retryAfter);
   if (!correct && !s.recipe) placeRetry(s); // a test keeps the questions it was made with
   saveSession(P.session);
+  if (S.meta.settings.later && !S.me.guest) return advance(q);
   viewPractice();
   const why = $('#why'); why.focus({ preventScroll: true });
   // Bring the explanation up if it landed low on the screen or below it.
@@ -852,7 +876,7 @@ const MOST = 500; // typed set lengths stop here; no limit goes on past it
 // Random used to be what the page started on, so a Random remembered from then (no v) was not a choice: Smart pick takes over.
 function lastMix() { try { const m = JSON.parse(localStorage.getItem('study-set')) || {}; return m.v || m.mode !== 'mixed' ? m : { ...m, mode: 'adaptive' }; } catch (e) { return {}; } }
 const keepMix = m => (S.me.remember || S.me.guest) && localStorage.setItem('study-set', JSON.stringify({ ...m, v: 2 }));
-const lastN = () => { const n = lastMix().n; return Number.isInteger(n) && n >= 0 && n <= MOST ? n : 20; };
+const lastN = () => { const n = S.meta.settings.setLen || lastMix().n; return Number.isInteger(n) && n >= 0 && n <= MOST ? n : 20; };
 function viewPracticeSetup() {
   if (S.me.guest) { S.practice = null; S.mixing = false; location.hash = '#today'; return; }
   const open = S.mixing ? S.practice.session : null;
@@ -1258,6 +1282,7 @@ function viewProgress() {
   ])}</div><div>${side([
     topics.length && ['Topics', lvl, `<p class="s">Right on the first try. Pick one to practice</p><ul class="tp">${topics.map(r => row(esc(r.ia), r.firstK, r.firstN, `data-start="adaptive" data-n="10" data-ia="${esc(r.ia)}"`)).join('')}</ul>${gaps.length ? `<p class="s" id="gaps">Not in your exams: ${gaps.map(r => `${esc(r.ia)} (${r.items} of 100)`).join(', ')}</p>` : ''}`],
     skill.length && ['Skills to work on', 'The ones you miss most inside your topics. Pick one to practice', `<ul class="tp">${skill.map((x, i) => row(esc(x.name), x.right, x.n, `data-skill="${i}"`)).join('')}</ul>`],
+    (l => l.length && ['Performance indicators', 'Every one you have tried, weakest first', `<details class="fold"><summary>${many(l.length, 'indicator')}</summary><ul class="tp">${l.slice(0, 100).map(r => row(esc(r.name), r.right, r.n)).join('')}</ul></details>`])(piRows(scored(), sessions(), piLabel)),
     conf.length > 1 && ['How often you were right', 'By how sure you said you were', `<ul class="tp">${conf.map(([c, k, n]) => row(c[0].toUpperCase() + c.slice(1), k, n)).join('')}</ul>`],
   ])}</div></div>
   </div></section>`;
@@ -1362,6 +1387,7 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
+const PAIRS_PAGE = makePairs({ $, main, esc });
 const PROFILE = makeProfile({ api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });

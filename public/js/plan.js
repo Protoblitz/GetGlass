@@ -46,8 +46,12 @@ export function makePlan(app) {
     return `<h2>What goes in</h2>
       <p class="muted small">Tick any mix. A question in any ticked group is in.${rated ? ' Under each, pick difficulties, or none for all of them. Difficulty is estimated.' : ''}</p>
       <ul class="incl ${rated ? '' : 'norate'}">${row('all', !exams.length, new Set(qs.map(q => q.familyId)).size)}${GROUPS.filter(g => count.get(g)).map(g => row(g, exams.includes(g), count.get(g).size)).join('')}</ul>
-      <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} in your plan${families ? '' : '. Pick another difficulty or group'}</p>`;
+      <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} in your plan${families ? '' : '. Pick another difficulty or group'}</p>
+      <div class="chips" role="group" aria-label="Saved mixes">${presets().map((p, i) => `<button type="button" class="chip" data-preset="${i}">${esc(p.name)}</button><button type="button" class="link" data-forget="${i}" aria-label="Delete ${esc(p.name)}">×</button>`).join('')}</div>
+      <p class="row"><input type="text" id="mixname" maxlength="30" aria-label="Name for this mix" placeholder="Name this mix"><button type="button" class="btn small" id="keepmix">Save mix</button></p>`;
   }
+  const presets = () => S.meta.settings.presets || [];
+  const keepPresets = list => { S.meta.settings.presets = list; app.saveMeta(S.meta.settings); };
   function setPick(change) {
     const now = pickOf(plan());
     save(choose(plan(), { pick: { exams: now.exams, diff: now.diff, ...change } }));
@@ -141,6 +145,9 @@ export function makePlan(app) {
       const g = i.dataset.group, { exams } = pickOf(plan());
       setPick({ exams: g === 'all' ? [] : i.checked ? [...exams, g] : exams.filter(x => x !== g) }); again(`[data-group="${g}"]`);
     });
+    $('#keepmix').onclick = () => { const name = $('#mixname').value.trim(); if (!name) return toast('Name the mix first.'); keepPresets([...presets().filter(p => p.name !== name), { name, ...pickOf(plan()) }].slice(-8)); again('#mixname'); };
+    all('[data-preset]').forEach(b => b.onclick = () => { const p = presets()[b.dataset.preset]; setPick({ exams: p.exams, diff: p.diff }); again(`[data-preset="${b.dataset.preset}"]`); });
+    all('[data-forget]').forEach(b => b.onclick = () => { keepPresets(presets().filter((_, i) => i !== +b.dataset.forget)); again('#mixname'); });
     all('[data-level]').forEach(b => b.onclick = () => {
       const { level: d, of: g } = b.dataset, { diff } = pickOf(plan()), has = diff[g] || [];
       setPick({ diff: { ...diff, [g]: has.includes(d) ? has.filter(x => x !== d) : [...has, d] } }); again(`[data-level="${d}"][data-of="${g}"]`);
