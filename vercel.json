@@ -4,7 +4,9 @@
   "functions": { "api/index.js": { "includeFiles": "server/bank.enc", "maxDuration": 60 } },
   "buildCommand": "npm run build",
   "outputDirectory": "public",
-  "rewrites": [{ "source": "/api/:path*", "destination": "/api" }],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
