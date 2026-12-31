@@ -2,9 +2,12 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
+// A separate production key keeps the previous deployment usable during rollout.
+const bankSecret = () => process.env.GLASSBOUND_BANK_KEY_V2 || process.env.GLASSBOUND_BANK_KEY;
+
 function key() {
-  const secret = Buffer.from(process.env.GLASSBOUND_BANK_KEY || '', 'base64');
-  if (secret.length !== 32) throw new Error('GLASSBOUND_BANK_KEY must be a base64-encoded 32-byte key.');
+  const secret = Buffer.from(bankSecret() || '', 'base64');
+  if (secret.length !== 32) throw new Error('GLASSBOUND_BANK_KEY_V2 must be a base64-encoded 32-byte key.');
   return secret;
 }
 
@@ -16,7 +19,7 @@ export function sealBank(data) {
 }
 
 export async function readBank() {
-  if (!process.env.VERCEL && !process.env.GLASSBOUND_BANK_KEY) {
+  if (!process.env.VERCEL && !bankSecret()) {
     return readFile(new URL('./bank.json.gz', import.meta.url));
   }
   const file = await readFile(new URL('./bank.enc', import.meta.url));

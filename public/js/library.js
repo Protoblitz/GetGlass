@@ -2,12 +2,20 @@
 import { normText } from './model.js';
 
 export async function loadLibrary(store, api) {
-  const key = 'library-v1';
-  const saved = await store.kvGet(key);
-  if (saved) return saved;
-  const bank = await api('GET', '/bank');
+  // Replace the old copy in one write only after the new bank is available.
+  const key = 'library-v1', release = 'marketing-3202';
+  const { revision, ...saved } = await store.kvGet(key) || {};
+  if (revision === release && saved.questions?.length && saved.sources?.length) return saved;
+  let bank;
+  try {
+    bank = await api('GET', '/bank');
+  } catch (err) {
+    // Do not strand a returning student who opens the updated app offline.
+    if (err.status === 0 && saved.questions?.length && saved.sources?.length) return saved;
+    throw err;
+  }
   if (!bank?.questions?.length || !bank?.sources?.length) throw new Error('The question bank is unavailable.');
-  await store.kvSet(key, bank);
+  await store.kvSet(key, { ...bank, revision: release });
   return bank;
 }
 
@@ -27,12 +35,14 @@ export function withLibrary(q, base) {
     })));
   }
   const answer = key(base.answer);
-  if (q.answerStatus === 'missing' && !q.issues?.length) {
+  // Notes and flags can leave a snapshot of an older unofficial answer in the account.
+  const upgraded = q.answerStatus === 'claude' && !q.answerYours && base.answerStatus === 'source';
+  if ((q.answerStatus === 'missing' || upgraded) && !q.issues?.length) {
     q.answer = answer;
     q.answerStatus = base.answerStatus;
     q.answerUnsure = !!base.answerUnsure;
   }
-  if (q.answer === answer && !q.explanation) {
+  if (q.answer === answer && (!q.explanation || (upgraded && q.explanationProvenance === 'unofficial'))) {
     q.explanation = base.explanation;
     q.explanationProvenance = base.explanationProvenance;
   }
