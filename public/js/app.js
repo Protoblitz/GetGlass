@@ -15,6 +15,7 @@ import { isTest, mergeTests, regrade } from './tests-model.js';
 import { ALL_DAYS, joinGlasses, progress, toSave } from './plan-model.js';
 import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
+import { makeTopics } from './topics.js';
 import { makeCards } from './cards.js';
 import { makeChallenge, linkCode } from './challenge.js';
 import { GUEST, isGuest, setGuest, moveGuest, followTabs, makeGuest } from './guest.js';
@@ -338,7 +339,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
   let name = (location.hash || '#today').slice(1);
@@ -347,7 +348,7 @@ function route() {
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { people: 'data', test: 'practice', mistakes: 'progress', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
+  const tab = { people: 'data', test: 'practice', mistakes: 'progress', topics: 'progress', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
   document.querySelectorAll('nav a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
@@ -873,7 +874,7 @@ function viewBank() {
   const sure = suggestions.filter(x => nearIdentical(S.questions.get(x.a), S.questions.get(x.b)));
   main.innerHTML = `
   <section class="band"><div class="wrap">
-    <div class="row between headrow"><h1>Questions</h1></div>
+    <div class="row between headrow"><h1>Questions</h1><a class="btn small" href="#topics">Topic map</a></div>
     <input id="bq" type="search" placeholder="Search ${many(c.unique, 'question')}" value="${esc(BANK.q)}" aria-label="Search">
     <div id="stand"></div>
     <details class="fold" id="bfold" ${BANK.fold ? 'open' : ''}><summary>Filter and sort${set ? `<small>${set} on</small>` : ''}</summary><div class="filters">
@@ -1188,7 +1189,7 @@ function viewProgress() {
       ${repeat.length ? `<div><b>${pct(right(repeat), repeat.length)}</b><span>right when it came back</span></div>` : ''}
     </div>
     ${questions().some(q => scorable(q) && !officialKey(q)) ? `<label class="chk"><input type="checkbox" id="official" ${officialOnly() ? 'checked' : ''}> Count only questions with an official answer key, here and on Home</label>` : ''}
-    ${(l => l && `<ul class="list go1">${l}</ul>`)(MISTAKES.link() + CARDS.link())}
+    ${(l => l && `<ul class="list go1">${l}</ul>`)(TOPIC_MAP.link() + MISTAKES.link() + CARDS.link())}
     <div class="ev two"><div>${side([
     ['Study days', '', '<div id="cal"></div>'],
     tests.length && testScores(tests),
@@ -1293,6 +1294,7 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const MISTAKES = makeMistakes({ S, $, main, esc, many, questions, scored, sessions, startSession, noArea: NO_AREA });
+const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSession, level, LEVEL_NAME });
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
