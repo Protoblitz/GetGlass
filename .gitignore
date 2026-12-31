@@ -1,8 +1,12 @@
+# Installed packages and generated offline files
 node_modules/
 public/sw.js
+
+# Local configuration and test output
 .vercel/
 .env*
 test-results/
-# The signed-in study bank is packaged locally for the server.
+
+# Keep the plaintext bank and its key local. Only the encrypted bank belongs in Git.
 /server/bank.json.gz
 /server/bank.key
