@@ -8,6 +8,16 @@ export const ACCENTS = [['', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], 
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
 const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
 const GOALS = [5, 10, 20, 40];
+const BANNERS = [['', 'None'], ['blue', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink']];
+const GRADES = ['', '9', '10', '11', '12', 'College'];
+const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+
+// A chosen photo, cut square from the middle and made small enough to sync with the other settings.
+async function shrink(file) {
+  const img = await createImageBitmap(file), side = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 192;
+  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 192, 192);
+  return c.toDataURL('image/jpeg', .85);
+}
 
 // How the app looks for this person. Kept in the browser too, so the next visit doesn't flash the default look.
 export function applyLook(s = {}) {
@@ -19,14 +29,12 @@ export const startPage = s => STARTS.some(([v]) => v && v === s?.start) ? s.star
 const initial = (s, email) => (s.nick || email || '?').trim().charAt(0).toUpperCase();
 export const face = (s, email) => FACES.includes(s.face) && s.face ? s.face : initial(s, email);
 
-export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned }) {
+export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api }) {
   const set = () => S.meta.settings;
-  // The account button in the side bar and the phone's bar wears your picture.
-  function badge() {
-    const a = $('#gear'); if (!a || !S.me || S.me.guest) return;
-    let b = a.querySelector('.avatar'); if (!b) { b = document.createElement('span'); b.className = 'avatar'; b.setAttribute('aria-hidden', 'true'); a.querySelector('svg')?.remove(); a.append(b); }
-    b.textContent = face(set(), S.me.email);
-  }
+  let mine = null; // { email, username }: the server keeps usernames, so no two are alike
+  const username = () => mine?.email === S.me.email ? mine.username : '';
+  const picture = cls => PHOTO.test(set().photo || '') ? `<img class="avatar ${cls}" src="${set().photo}" alt="">` : `<span class="avatar ${cls}" aria-hidden="true">${esc(face(set(), S.me.email))}</span>`;
+  const field = (id, label, value, more = '') => `<label class="lbl">${label} <input type="text" id="${id}" value="${esc(value)}" ${more}></label>`;
   const seg = (key, options, label, now = set()[key] || '') => `<div class="seg" role="group" aria-label="${label}">${options.map(([v, l]) => `<button type="button" class="btn" data-pref="${key}" data-v="${v}" aria-pressed="${String(now) === String(v)}">${l}</button>`).join('')}</div>`;
   const onOff = (key, label, hint, on) => `<label class="switch"><span><b>${label}</b><small>${hint}</small></span><input type="checkbox" role="switch" data-switch="${key}" ${on ? 'checked' : ''}></label>`;
 
@@ -42,20 +50,39 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     ];
   }
   const html = () => `
-    <div class="who">
-      <span class="avatar big" aria-hidden="true">${face(set(), S.me.email)}</span>
-      <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p><p class="muted">${esc(set().event || S.me.email)}</p></div>
+    <div class="card">
+      ${set().banner ? `<div class="banner ${BANNERS.some(([v]) => v === set().banner) ? set().banner : ''}"></div>` : ''}
+      <div class="who">
+        ${picture('big')}
+        <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p>
+        <p class="muted" id="who-user">${username() ? '@' + esc(username()) : 'No username yet'}</p>
+        <p class="muted">${esc(S.me.email)}</p></div>
+      </div>
+      ${set().bio ? `<p class="bio">${esc(set().bio)}</p>` : ''}
+      <p class="muted small">${[set().event, set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade)].filter(Boolean).map(esc).join(' · ')}</p>
     </div>
     <ul class="stats">${stats().map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>
     <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['study', 'Study goals'], ['look', 'Appearance'], ['account', 'Account and data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
     <div class="panel" id="sec-about">
       <h2>Profile</h2>
-      <label class="lbl">Your name <input type="text" id="pname" maxlength="20" autocomplete="nickname" value="${esc(set().nick || '')}"></label>
+      ${field('pname', 'Name', set().nick || '', 'maxlength="40" autocomplete="name"')}
       <p class="muted small">Filled in for you when you challenge a friend or join a chapter.</p>
-      <label class="lbl">Your DECA event <input type="text" id="pevent" maxlength="60" placeholder="For example, Marketing Communications" value="${esc(set().event || '')}"></label>
-      <p class="muted small">Shown on your profile. It doesn't change which questions you get.</p>
-      <p class="lbl" id="facel">Picture</p>
-      ${seg('face', FACES.map(f => [f, f || initial(set(), S.me.email)]), 'Picture')}
+      ${field('puser', 'Username', username(), 'maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers or _"')}
+      <p class="muted small" id="puser-say" role="status">Nobody else can have the same one.</p>
+      <label class="lbl">Email <input type="email" value="${esc(S.me.email)}" readonly></label>
+      <p class="muted small">Comes from the Google account you sign in with.</p>
+      <p class="lbl">Profile picture</p>
+      <div class="row">${picture('')}<button type="button" class="btn small" id="pphoto">Upload a photo</button>${set().photo ? '<button type="button" class="link" id="nophoto">Remove photo</button>' : ''}</div>
+      <p class="muted small">Or pick one of these.</p>
+      ${seg('face', FACES.map(f => [f, f || initial(set(), S.me.email)]), 'Picture', set().photo ? null : set().face || '')}
+      <p class="lbl">Banner</p>
+      <div class="seg swatches" role="group" aria-label="Banner">${BANNERS.map(([v, l]) => `<button type="button" class="btn" data-pref="banner" data-v="${v}" aria-pressed="${(set().banner || '') === v}">${v ? `<i class="dot ${v}"></i>` : ''}${l}</button>`).join('')}</div>
+      <label class="lbl">About you <textarea id="pbio" maxlength="160" rows="2">${esc(set().bio || '')}</textarea></label>
+      ${field('pevent', 'DECA event', set().event || '', 'maxlength="60" placeholder="For example, Marketing Communications"')}
+      ${field('pschool', 'School or chapter', set().school || '', 'maxlength="60" autocomplete="organization"')}
+      <p class="lbl">Grade</p>
+      ${seg('grade', GRADES.map(g => [g, g || 'Not set']), 'Grade')}
+      <p class="muted small">Your event doesn't change which questions you get.</p>
     </div>
     <div class="panel" id="sec-study">
       <h2>Study goals</h2>
@@ -80,15 +107,30 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
 
   // `again` redraws the page, keeping the place and the focus.
   function bind(again) {
-    const save = (key, value) => { set()[key] = value; applyLook(set()); badge(); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
+    const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
     const clean = e => e.target.value = e.target.value.replace(/\s+/g, ' ').trim();
     $('#pname').onchange = e => { save('nick', clean(e)); again('#pname'); };
     $('#pevent').onchange = e => { save('event', clean(e)); again('#pevent'); };
+    $('#pschool').onchange = e => { save('school', clean(e)); again('#pschool'); };
+    $('#pbio').onchange = e => { save('bio', clean(e)); again('#pbio'); };
+    $('#puser').onchange = async e => {
+      const email = S.me.email;
+      try { const r = await api('POST', '/me/username', { username: e.target.value }); mine = { email, username: r.username }; again('#puser'); toast('Saved.'); }
+      catch (x) { $('#puser-say').textContent = x.message; e.target.setAttribute('aria-invalid', 'true'); }
+    };
+    if (mine?.email !== S.me.email) { const email = S.me.email; api('GET', '/me/username').then(r => { mine = { email, username: r.username }; if ($('#puser') && !$('#puser').value) { $('#puser').value = r.username; if (r.username) $('#who-user').textContent = '@' + r.username; } }).catch(() => {}); }
+    // The picker is made when asked for, so it only ever takes a picture.
+    $('#pphoto').onclick = () => {
+      const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+      pick.onchange = async () => { try { save('photo', await shrink(pick.files[0])); again('#pphoto'); } catch { toast('That file isn\'t a picture this browser can read.', true); } };
+      pick.click();
+    };
+    if ($('#nophoto')) $('#nophoto').onclick = () => { save('photo', ''); again('#pphoto'); };
     $('#pdaily').onchange = e => { save('daily', dailyGoal(e.target.value)); again('#pdaily'); };
-    document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => { const { pref, v } = b.dataset; save(pref, pref === 'daily' ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
+    document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
     document.querySelectorAll('[data-switch]').forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
     document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const to = $('#sec-' + b.dataset.jump), h = to.querySelector('h2'); to.scrollIntoView({ block: 'start', behavior: set().calm || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); h.tabIndex = -1; h.focus({ preventScroll: true }); });
     goal.bind(focus => { again(focus); toast('Saved.'); });
   }
-  return { html, bind, badge };
+  return { html, bind };
 }

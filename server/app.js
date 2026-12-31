@@ -81,6 +81,8 @@ const device = me => ({ legacy: me.remembered === null, remember: me.remembered 
 const GONE = 'This challenge isn\'t there any more. Ask your friend for a new one.';
 const nickname = (v, max = 20) => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
 
+const USERNAME = /^[a-z0-9_]{3,20}$/, TAKEN = 'That username is taken.', KEPT = ['admin', 'getglass', 'owner', 'support'];
+
 // ---- Chapters. Only the advisor sees people, and only the summary each person's own site sends: never answers, never emails. ----
 const CHAPTER_MAX = 250, NO_CHAPTER = 'That chapter link doesn\'t work any more. Ask your advisor for a new one.';
 const count = (v, max = 1e6) => Math.max(0, Math.min(max, Math.round(Number(v)) || 0));
@@ -126,6 +128,17 @@ const routes = {
     if (body.session !== sha256(me.token_hash)) throw new Http(409, 'Account changed.');
     await query('update logins set idle_until = now() + make_interval(secs => $2) where token_hash = $1 and remembered = false and idle_until > now()', [me.token_hash, IDLE_SECONDS]);
     return { ok: true };
+  } },
+
+  'GET /me/username': { async run({ me }) { return { username: (await query('select username from members where email = $1', [me.email])).rows[0]?.username || '' }; } },
+  // An empty one gives it up.
+  'POST /me/username': { async run({ me, body }) {
+    const name = String(body.username ?? '').trim().replace(/^@/, '').toLowerCase();
+    if (name && !USERNAME.test(name)) throw new Http(400, 'Use 3 to 20 letters, numbers or underscores.');
+    if (KEPT.includes(name) && !me.is_admin) throw new Http(409, TAKEN);
+    await limit('username:' + me.email, 10, 60, 'That\'s a lot of changes. Try again in an hour.');
+    try { await query('update members set username = $2 where email = $1', [me.email, name || null]); } catch (e) { if (e.code === '23505') throw new Http(409, TAKEN); throw e; }
+    return { username: name };
   } },
 
   'GET /bank': { async run() {
@@ -388,7 +401,7 @@ const routes = {
     if (email === me.email) throw new Http(400, 'You can\'t delete yourself.');
     // The empty blocked entry stays, or they could simply sign in again.
     await tx(async c => {
-      await c.query('update members set active = false, relink_until = null where email = $1', [email]);
+      await c.query('update members set active = false, relink_until = null, username = null where email = $1', [email]);
       await c.query('delete from logins where email = $1', [email]);
       for (const t of ['docs', 'plays', 'challenges', 'chapter_members', 'chapters']) await c.query(`delete from ${t} where email = $1`, [email]);
     });

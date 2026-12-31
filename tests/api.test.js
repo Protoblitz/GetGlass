@@ -252,6 +252,9 @@ test('friend challenges: same questions, scored here, first try counts, scores h
   assert.equal((await eli('POST', '/challenge/play', { code, name: 'Eli', answers: right(c.ids) })).mine, 4);
   assert.equal((await eli('GET', '/challenges')).list[0].mine, 4); assert.equal((await dee('GET', '/challenge?c=nope')).status, 404); assert.equal((await client()('GET', '/challenge?c=' + code)).status, 401);
   // Deleting your own account takes everything with it, and only yours.
+  assert.equal((await eli('POST', '/me/username', { username: '@Eli_1' })).username, 'eli_1');
+  assert.equal((await dee('POST', '/me/username', { username: 'ELI_1' })).status, 409); assert.equal((await dee('POST', '/me/username', { username: 'a b' })).status, 400);
+  assert.equal((await eli('GET', '/me/username')).username, 'eli_1');
   assert.equal((await eli('POST', '/me/delete', { email: 'dee@example.com' })).status, 400); assert.equal((await owner('POST', '/me/delete', { email: 'owner@example.com' })).status, 400);
   await eli('POST', '/docs', { puts: [['meta', { id: 'x' }]] }); assert.equal((await eli('POST', '/me/delete', { email: 'eli@example.com' })).status, 200);
   assert.equal((await eli('GET', '/docs')).status, 401); assert.equal((await dee('GET', '/challenge?c=' + code)).players, 1);

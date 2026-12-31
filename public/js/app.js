@@ -17,7 +17,6 @@ import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
-import { makePalette } from './palette.js';
 import { streak, dailyGoal } from './streak.js';
 import { makeProfile, applyLook, startPage } from './profile.js';
 import { makeSkills } from './skills.js';
@@ -364,7 +363,7 @@ const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPra
 function route() {
   if (!S.loaded || leaving) return;
   if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
-  applyLook(S.meta.settings); PROFILE.badge();
+  applyLook(S.meta.settings);
   let name = (location.hash || '#today').slice(1);
   if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
     if (name === 'signin') return location.reload();
@@ -1363,16 +1362,7 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
-const PROFILE = makeProfile({ S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
-const PALETTE = makePalette({ esc,
-  allowed: () => S.loaded && !S.me?.guest && document.body.classList.contains('in'),
-  hotkeys: () => !!S.meta.settings.hotkeys,
-  topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(),
-  questions: () => questions().filter(scorable),
-  practise: t => startSession({ mode: 'adaptive', n: 10, ia: [t] }),
-  search: stem => { BANK.q = stem; BANK.page = 0; if (location.hash === '#bank') route(); else location.hash = 'bank'; },
-});
-$('#find').onclick = () => PALETTE.open();
+const PROFILE = makeProfile({ api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
