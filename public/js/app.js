@@ -1241,7 +1241,7 @@ function viewProgress() {
     </div>
     ${questions().some(q => scorable(q) && !officialKey(q)) ? `<label class="chk"><input type="checkbox" id="official" ${officialOnly() ? 'checked' : ''}> Count only questions with an official answer key, here and on Home</label>` : ''}
     ${(l => l && `<ul class="list go1">${l}</ul>`)(TOPIC_MAP.link() + SKILLS.link() + MISTAKES.link() + CARDS.link())}
-    <div class="ev two"><div>${side([
+    <div class="ev cols"><div>${side([
     ['Study days', '', '<div id="cal"></div>'],
     tests.length && testScores(tests),
     TESTS.switched(),

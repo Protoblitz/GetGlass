@@ -26,4 +26,19 @@ await p.click('#crumbs a'); await p.waitForSelector('#bq'); assert.equal(await p
 await p.click('#menu'); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(200); assert.equal(await open(), false); assert.equal(await p.isVisible('#menu'), false);
 for (const h of ['today', 'plan', 'practice', 'test', 'skills', 'roleplay', 'bank', 'progress', 'mistakes', 'chapter']) { await p.click(`#sections a[href="#${h}"]`); await p.waitForSelector(`#sections a[href="#${h}"][aria-current=page]`, { state: 'attached' }); }
 console.log('ok  every side bar entry opens and is marked as current');
+// Every page's title starts at the same left edge, and the calendar on Progress keeps its seven columns.
+for (const width of [375, 1024, 1440]) {
+  await p.setViewportSize({ width, height: 800 }); const lefts = new Set();
+  for (const h of ['today', 'plan', 'bank', 'mistakes', 'chapter', 'data', 'practice']) { await p.goto(U + '#' + h); await p.waitForSelector('main h1'); lefts.add(await p.evaluate(() => Math.round(document.querySelector('main h1').getBoundingClientRect().left))); }
+  assert.equal(lefts.size, 1, `titles at ${width}: ${[...lefts]}`);
+}
+console.log('ok  titles line up from page to page');
+await p.goto(U + '#practice'); await p.click('#go'); await p.click('.choice'); await p.click('[data-sure=sure]'); await p.waitForSelector('#next');
+await p.goto(U + '#progress'); await p.waitForSelector('.days li');
+for (const width of [375, 768, 1024, 1440]) {
+  await p.setViewportSize({ width, height: 800 });
+  const days = await p.$$eval('.days li', l => Math.min(...l.map(x => x.getBoundingClientRect().width)));
+  assert.ok(days >= 28, `calendar day ${days}px wide at ${width}`);
+}
+console.log('ok  the study calendar is not squeezed');
 assert.deepEqual(errors, []); await b.close();
