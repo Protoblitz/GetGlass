@@ -1,3 +1,4 @@
+// Run sign-in, account isolation and study sync checks against a disposable PostgreSQL database.
 // Run with sh scripts/testdb.sh npm test
 import { configureTestDatabase } from '../scripts/test-db.js';
 import { test, before, after } from 'node:test';
