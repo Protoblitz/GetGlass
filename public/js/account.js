@@ -78,6 +78,7 @@ const ago = t => {
 
 export async function viewPeople(toast) {
   page(`<h1>People</h1><p class="lead">Anyone with a Google account can sign in. Everyone who has is listed here, and you can block someone. You can't see anyone's answers.</p>
+    <p class="muted">If someone can't sign in to their old account, check that it's really them, then press Relink. The next Google account that signs in with that address within 7 days gets the account and everything saved in it.</p>
     <p><button class="btn" id="copysite">Copy site link</button></p>
     <div id="plist"><p class="muted">Loading…</p></div>`);
   $('#copysite').onclick = async () => { try { await navigator.clipboard.writeText(location.origin); toast('Link copied'); } catch (e) { toast('Copy this address: ' + location.origin); } };
@@ -85,14 +86,14 @@ export async function viewPeople(toast) {
     const { members } = await api('GET', '/members');
     const box = $('#plist'); if (!box) return;
     box.innerHTML = `<h2>${members.filter(m => m.active).length === 1 ? '1 person' : members.filter(m => m.active).length + ' people'}</h2><ul class="people">${members.map(m => `<li data-email="${esc(m.email)}">
-      <div><b>${esc(m.email)}</b> ${m.admin ? '<span class="pill">You run this site</span>' : !m.active ? '<span class="pill bad">Blocked</span>' : m.joined ? '' : '<span class="pill warn">Hasn\'t signed in yet</span>'}
+      <div><b>${esc(m.email)}</b> ${m.admin ? '<span class="pill">You run this site</span>' : !m.active ? '<span class="pill bad">Blocked</span>' : m.joined ? '' : '<span class="pill warn">Hasn\'t signed in yet</span>'} ${m.relink ? '<span class="pill warn">Waiting to relink</span>' : ''}
       <span class="muted small">${m.joined ? `Last here ${ago(m.lastSeen)} · ${m.sessions} practice set${m.sessions === 1 ? '' : 's'}` : ''}</span></div>
-      ${m.admin ? '' : `<div class="row">${m.active ? '<button class="btn small ghost" data-act="block">Block</button>' : '<button class="btn small" data-act="back">Unblock</button><button class="btn small ghost" data-act="delete">Delete their data</button>'}</div>`}</li>`).join('')}</ul>`;
+      ${m.admin ? '' : `<div class="row">${m.active ? `<button class="btn small ghost" data-act="${m.relink ? 'cancel' : 'relink'}">${m.relink ? 'Cancel relink' : 'Relink'}</button><button class="btn small ghost" data-act="block">Block</button>` : '<button class="btn small" data-act="back">Unblock</button><button class="btn small ghost" data-act="delete">Delete their data</button>'}</div>`}</li>`).join('')}</ul>`;
     box.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const email = b.closest('li').dataset.email, a = b.dataset.act;
-      if (a !== 'back' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = a === 'delete' ? 'Click again: this can\'t be undone' : 'Click again to block'; return; }
+      if (a !== 'back' && a !== 'cancel' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = a === 'delete' ? 'Click again: this can\'t be undone' : a === 'relink' ? 'Click again to relink' : 'Click again to block'; return; }
       b.disabled = true;
-      try { await api('POST', '/members/' + (a === 'back' ? 'unblock' : a), { email }); await draw(); }
+      try { await api('POST', '/members/' + ({ back: 'unblock', cancel: 'relink' }[a] || a), { email, ...(a === 'cancel' && { cancel: true }) }); await draw(); }
       catch (e) { toast(e.message, true); b.disabled = false; }
     });
   }

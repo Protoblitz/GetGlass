@@ -13,6 +13,7 @@ const MAX_DOC = 400_000;
 // person gets a share, joining stops while there is still room, and heavy traffic is capped per person.
 const QUOTA = Number(process.env.QUOTA_BYTES) || 15_000_000, OWNER_QUOTA = Number(process.env.QUOTA_BYTES) || 60_000_000;
 const JOIN_UNTIL = Number(process.env.JOIN_UNTIL_BYTES) || 700_000_000, BIG_SAVES_UNTIL = 850_000_000;
+const RELINK_DAYS = 7;
 const JOIN_PER_DAY = Number(process.env.JOIN_PER_DAY) || 100, BIG = 100_000, KB_PER_HOUR = 60_000;
 const PAGE = 1000;
 
@@ -121,7 +122,15 @@ const routes = {
       member = await find();
     }
     if (!member?.active) throw new Http(403, 'This account is blocked.');
-    if (member.google_sub === null) {
+    if (member.google_sub !== subject) {
+      // The owner has checked who this is. It works once, and signs out whoever was using the account before.
+      await tx(async c => {
+        const { rowCount } = await c.query('update members set google_sub = $1, relink_until = null where email = $2 and inbox = $3 and active and not is_admin and relink_until > now()', [subject, member.email, inbox]);
+        if (rowCount) await c.query('delete from logins where email = $1', [member.email]);
+      });
+      member = await find();
+    }
+    if (member?.google_sub === null) {
       // A school can recycle addresses. Require an existing session or an independently verified link.
       const firstOwner = member.is_admin && !member.last_seen && sameInbox(process.env.ADMIN_EMAIL || '') === inbox;
       const existingLogin = me?.email === member.email && me.remembered === null;
@@ -250,11 +259,11 @@ const routes = {
 
   'GET /members': { admin: true, async run() {
     const { rows } = await query(
-      `select m.email, m.is_admin, m.active, m.last_seen is not null as joined, m.last_seen,
+      `select m.email, m.is_admin, m.active, m.last_seen is not null as joined, m.last_seen, coalesce(m.relink_until > now(), false) as relink,
          (select count(*)::int from docs d where d.email = m.email and d.coll = 'sessions' and d.body is not null) as sessions,
          (select coalesce(sum(bytes + 128 + octet_length(coll) + octet_length(id)), 0)::bigint from docs d where d.email = m.email) as bytes
        from members m order by m.is_admin desc, m.created_at, m.email`);
-    return { members: rows.map(r => ({ email: r.email, admin: r.is_admin, active: r.active, joined: r.joined, lastSeen: r.last_seen, sessions: r.sessions, bytes: Number(r.bytes) })) };
+    return { members: rows.map(r => ({ email: r.email, admin: r.is_admin, active: r.active, joined: r.joined, relink: r.relink, lastSeen: r.last_seen, sessions: r.sessions, bytes: Number(r.bytes) })) };
   } },
 
   'POST /members/unblock': { admin: true, async run({ body }) {
@@ -262,11 +271,20 @@ const routes = {
     return { ok: true };
   } },
 
+  // For someone locked out because their Google account isn't the linked one, or was never linked.
+  'POST /members/relink': { admin: true, async run({ body, me }) {
+    const email = cleanEmail(body.email);
+    if (email === me.email) throw new Http(400, 'You can\'t relink yourself.');
+    const { rowCount } = await query('update members set relink_until = case when $2 then null else now() + make_interval(days => $3) end where email = $1 and active and not is_admin', [email, body.cancel === true, RELINK_DAYS]);
+    if (!rowCount) throw new Http(404, 'That account can\'t be relinked.');
+    return { ok: true };
+  } },
+
   'POST /members/block': { admin: true, async run({ body, me }) {
     const email = cleanEmail(body.email);
     if (email === me.email) throw new Http(400, 'You can\'t block yourself.');
     await tx(async c => {
-      await c.query('update members set active = false where email = $1', [email]);
+      await c.query('update members set active = false, relink_until = null where email = $1', [email]);
       await c.query('delete from logins where email = $1', [email]);
     });
     return { ok: true };
@@ -277,7 +295,7 @@ const routes = {
     if (email === me.email) throw new Http(400, 'You can\'t delete yourself.');
     // The empty blocked entry stays, or they could simply sign in again.
     await tx(async c => {
-      await c.query('update members set active = false where email = $1', [email]);
+      await c.query('update members set active = false, relink_until = null where email = $1', [email]);
       await c.query('delete from logins where email = $1', [email]);
       for (const t of ['docs', 'plays', 'challenges']) await c.query(`delete from ${t} where email = $1`, [email]);
     });
