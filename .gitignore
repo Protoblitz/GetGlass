@@ -1,5 +1,4 @@
 node_modules/
-public/vendor/
 public/sw.js
 .vercel/
 .env*

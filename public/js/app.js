@@ -39,6 +39,9 @@ const PROV = {
 };
 const provOf = q => q.answerStatus === 'claude' && q.answerYours ? ['Unofficial answer, picked by you', 'warn'] : q.answerStatus === 'claude' && q.answerUnsure ? ['Unofficial answer, uncertain', 'warn'] : PROV[q.answerStatus] || ['', ''];
 const ICON = {
+  day: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+  cup: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l8 3 8-3-3 9-5 2-5-2zM12 15v5M7.5 20h9"/></svg>',
+  today: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M8.5 12l2.5 2.5 4.5-5"/></svg>',
   check: '<svg class="i" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5l5 5L18.5 6"/></svg>',
   cross: '<svg class="i" viewBox="0 0 22 22" aria-hidden="true"><path d="M5.5 5.5l11 11M16.5 5.5l-11 11"/></svg>',
   grid: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>',
@@ -389,14 +392,14 @@ function bankCounts() {
 // ---------------------------------------------------------------------------
 // Home (the address stays #today, so old links and bookmarks still work)
 // ---------------------------------------------------------------------------
-// Today's number and one button on the left, the glass that fills as questions are learned on the right, then the graphs.
+// The glass that fills as questions are learned is the page's icon. Under it: today, the numbers, one button, then the graphs.
 function viewToday() {
   const c = bankCounts();
   if (!c.scorable) {
-    main.innerHTML = `<section class="band today"><div class="wrap dash"><div class="cup"><div class="fill">${glass(0)}<p><b>Empty for now</b></p></div><div>
+    main.innerHTML = `<section class="band today"><div class="wrap dash"><div class="now">${glass(0)}
       <h1>Try a practice set</h1>
       <p class="lead">Connect to the internet to load the full question bank.</p>
-      <button class="btn primary" id="sample">Try 20 sample questions</button></div></div></div></section>`;
+      <button class="btn primary" id="sample">Try 20 sample questions</button></div></div></section>`;
     if ($('#sample')) $('#sample').onclick = () => trySamples(20);
     return;
   }
@@ -405,7 +408,7 @@ function viewToday() {
   const sets = waitingSets(), set = sets.find(s => localISO(new Date(lastAt(s))) === localISO()) || null;
   const flagged = questions().filter(q => q.flagged && scorable(q)).length;
   const exam = recommend(iaStats(scored(), sessions(), level())).ranked.sort((a, b) => b.items - a.items).slice(0, 5);
-  const until = days > 0 ? `${many(days, 'day')} to State` : days === 0 ? 'State starts today' : 'State is over';
+  const until = days > 0 ? `in ${many(days, 'day')}` : days === 0 ? 'starts today' : 'is over';
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
@@ -436,14 +439,16 @@ function viewToday() {
   main.innerHTML = `
   <section class="band today"><div class="wrap dash">
     <div class="now">
-      <div>
-        <div class="top1"><h1>${title}</h1><span>${until}</span></div>
-        ${bar === null ? '' : `<div class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></div>`}
-        ${pick ? `<p class="sub">How much do you want to cover before State? You can change it any time.</p>${PLANNER.options(p, ALL_DAYS)}<p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
-          : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
-        ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
-      </div>
-      <div class="fill">${glass(share)}<p><b>${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</b></p></div>
+      ${glass(share)}
+      <h1>${title}</h1>
+      <dl class="props">
+        <div><dt>${ICON.day}State</dt><dd>${until}</dd></div>
+        <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
+        ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
+      </dl>
+      ${pick ? `<p class="sub">How much do you want to cover before State? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
+        : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
+      ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
     </div>
     ${graphs(h, exam)}
   </div></section>`;
