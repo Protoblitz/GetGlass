@@ -1,2 +1,2 @@
-// Vercel routes /api/* here. The handler checks sign-in before serving the question bank.
+// Vercel forwards /api/* to this entry point. The server handles routing and sign-in checks.
 export { default } from '../server/app.js';
