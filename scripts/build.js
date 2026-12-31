@@ -1,4 +1,4 @@
-// Write the offline cache manifest.
+// Hash the public study files so a change to any one of them refreshes the offline cache.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
