@@ -8,7 +8,7 @@
 //   mode, exam, source   which questions may be used (see MODES in app.js, exam levels, one imported exam)
 //   picked    question ids that must be in the test; without: ids that must not
 //   minutes   time limit, 0 for none; each: true shows the answer after every question
-import { ACTIVE_BLUEPRINT, BLUEPRINTS, COMPETITION, DIFFICULTIES, NO_TOPIC, difficulty, iaStats, poolFor, recommend, rng, shuffle, unsureKey } from './model.js';
+import { ACTIVE_BLUEPRINT, BLUEPRINTS, COMPETITION, DIFFICULTIES, NO_TOPIC, difficulty, iaStats, poolFor, recommend, rng, scorable, shuffle, unsureKey } from './model.js';
 
 // Shares n out by weight in whole questions that add up to exactly n.
 export function shareOut(weights, n) {
@@ -168,3 +168,17 @@ export function regrade(s, questions) {
   if (!s.queue.some(id => s.marks[id]?.choice && known.has(id) && at.get(id) !== s.marks[id].at)) return false;
   gradeTest(s, questions, s.endedAt); return true;
 }
+
+// The real exams at a level, newest first: [{ id, name, year, n, fresh, best }]. n: questions that can be practiced. fresh: ones this person
+// hasn't seen anywhere yet. best: their best score on the whole exam, or null. Only exams that say their level and use official answers.
+export function examsAt(sources, questions, sessions, level) {
+  const at = l => l === level || level === 'Association' && l === 'State', seen = new Set(), by = new Map(), fam = new Map(questions.map(q => [q.id, q.familyId]));
+  for (const s of sessions) for (const i of s.items || []) if (i.choice && fam.has(i.qid)) seen.add(fam.get(i.qid));
+  for (const q of questions) if (scorable(q)) for (const id of new Set((q.occurrences || []).map(o => o.sourceId))) { if (!by.has(id)) by.set(id, []); by.get(id).push(q); }
+  return sources.filter(s => at(s.level) && (by.get(s.id) || []).length >= 50).map(s => {
+    const qs = by.get(s.id), full = sessions.filter(x => x.endedAt && x.recipe?.source === s.id && x.queue.length >= qs.length * .9 && x.items?.length);
+    return { id: s.id, name: s.name, year: +s.year || 0, n: qs.length, fresh: qs.filter(q => !seen.has(q.familyId)).length, best: full.length ? Math.max(...full.map(x => Math.round(x.items.filter(i => i.correct).length / x.queue.length * 100))) : null };
+  }).sort((a, b) => b.year - a.year || b.fresh - a.fresh || a.name.localeCompare(b.name));
+}
+// Which ones to take next: the newest not taken yet that still have mostly new questions, then the newest left.
+export const pickExams = (list, n = 3) => { const open = list.filter(e => e.best === null), good = open.filter(e => e.fresh >= e.n / 2); return [...good, ...open.filter(e => !good.includes(e)), ...list.filter(e => e.best !== null).sort((a, b) => a.best - b.best)].slice(0, n); };

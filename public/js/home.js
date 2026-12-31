@@ -1,4 +1,5 @@
 // The filling logo and the graphs on the home page. Numbers come from homeStats() in model.js.
+import { COMPETITION } from './model.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const date = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -58,20 +59,20 @@ function finish(h, w, ht) {
     s += `<path class="ln go" d="M${now.x} ${now.y}${hit < end ? `L${x(hit)} ${y(h.total)}` : ''}L${ex} ${ey}"/>${dot(ex, ey, 'dot open')}`;
     if (h.projected < h.total && ex - now.x > 100) s += text(ex + 4, ey > T + 24 ? ey - 13 : ey + 28, 'about ' + num(h.projected), 'end', 'big');
     for (let t = h.today + 7 * DAY; t < end; t += 7 * DAY) { const n = Math.max(0, Math.min(h.total, h.learned + h.pace * (t - h.today) / DAY)); pts.push({ x: x(t), y: y(n), tip: `${date(t)}: about ${Math.round(n)} at this pace` }); }
-    pts.push({ x: ex, y: ey, tip: `State: about ${h.projected} at this pace` });
+    pts.push({ x: ex, y: ey, tip: `${COMPETITION.level}: about ${h.projected} at this pace` });
   }
   // Too early to know a pace: show the line that gets there instead.
   if (h.projected === null && !over && h.learned < h.total) {
     const ex = x(end), need = Math.ceil((h.total - h.learned) / h.daysLeft);
     s += `<path class="ln go" d="M${now.x} ${now.y}L${ex} ${y(h.total)}"/>${dot(ex, y(h.total), 'dot open')}`;
     for (let t = h.today + 7 * DAY; t < end; t += 7 * DAY) { const n = h.learned + (h.total - h.learned) * (t - h.today) / (end - h.today); pts.push({ x: x(t), y: y(n), tip: `${date(t)}: ${num(Math.round(n))} at ${need} a day` }); }
-    pts.push({ x: ex, y: y(h.total), tip: `State: all ${num(h.total)}` });
+    pts.push({ x: ex, y: y(h.total), tip: `${COMPETITION.level}: all ${num(h.total)}` });
   }
   s += dot(now.x, now.y);
   if (now.x > l + 90) s += text(now.x - 8, now.y - 12, h.learned + ' now', 'end', 'big');
   if (now.x > l + 80) s += text(l, ht - 6, date(start), 'start');
   s += now.x > l + 80 ? text(Math.min(now.x, w - r - (over ? 20 : 0)), ht - 6, 'Today') : text(l, ht - 6, 'Today', 'start');
-  if (!over && ex2(x(end), now.x)) s += text(w - r, ht - 6, 'State', 'end');
+  if (!over && ex2(x(end), now.x)) s += text(w - r, ht - 6, COMPETITION.level, 'end');
   return { pts, svg: s };
 }
 const ex2 = (a, b) => a - b > 70;
@@ -105,9 +106,9 @@ export function graphs(h, exam) {
   const share = w => Math.round(w.k / w.n * 100) + '%', W = h.weeks, weak = h.topics.length && h.topics.length >= Math.min(3, exam.length), top = Math.max(...exam.map(t => t.items));
   // Only graphs with something to show; the rest join in as answers come in.
   const ready = [
-    (h.daysLeft > 0 || h.days.length > 1) && [h.daysLeft > 0 ? 'Will I finish before State?' : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)],
+    (h.daysLeft > 0 || h.days.length > 1) && [h.daysLeft > 0 ? `Will I finish before ${COMPETITION.level}?` : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)],
     weak ? ['Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`)]
-      : exam.length && ["What's on the exam the most?", 'Out of 100 questions at State. Pick one to practice, or <a href="#topics">see every topic</a>', `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
+      : exam.length && ["What's on the exam the most?", `Out of 100 questions at ${COMPETITION.level}. Pick one to practice, or <a href="#topics">see every topic</a>`, `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
     W.length > 1 && ['Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)],
     h.topics.some(t => t.again) && ['Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)],
   ].filter(Boolean);

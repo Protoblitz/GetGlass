@@ -8,7 +8,17 @@ import { next, recall, chance, stepSize, priority, dayStart } from './scheduler.
 // Competition configuration (versioned data, not scattered constants)
 // ---------------------------------------------------------------------------
 
+// The exam someone is getting ready for. Dates are the first day; District dates differ by area, so each person adds their own.
+// Association is Texas's. ICDC is DECA's, April 17-20, 2027 in Anaheim (decadirect.org, checked Dec 30 2026).
+export const GOALS = { District: null, Association: '2027-02-25', ICDC: '2027-04-17' };
+// Points COMPETITION at the level and dates in someone's settings. noDate means the date is missing, so nothing should count down to it.
+export function setGoal({ level, dates } = {}) {
+  const l = level in GOALS ? level : 'Association', own = dates?.[l], date = /^\d{4}-\d{2}-\d{2}$/.test(own || '') ? own : GOALS[l];
+  Object.assign(COMPETITION, { level: l, noDate: !date, startDate: date || GOALS.Association });
+}
 export const COMPETITION = {
+  level: 'Association',
+  noDate: false,
   event: 'Marketing Cluster events',
   exam: 'Marketing Cluster Exam',
   conference: 'Texas DECA State CDC',
@@ -756,7 +766,7 @@ export function poolFor(questions, sessions, { mode = 'adaptive', ia = null, dif
   if (mode === 'missed') return list.filter(q => last(q) && !last(q).correct);
   if (mode === 'flagged') return list.filter(q => q.flagged);
   if (mode === 'unsure') return list.filter(q => ['guess', 'unsure'].includes(last(q)?.confidence));
-  const place = examOrder(questions);
+  const place = examOrder(questions, level);
   if (mode === 'new') return onePerFamily(list.filter(q => !famSeen.has(q.familyId)).sort((a, b) => place(a) - place(b)));
   // Of linked questions, the one seen least recently.
   list = onePerFamily(list.sort((a, b) => lastAt(a) - lastAt(b) || place(a) - place(b)));
@@ -769,12 +779,13 @@ export function poolFor(questions, sessions, { mode = 'adaptive', ia = null, dif
 
 // fresh: exactly how many new ones to include (the study plan's share); the rest are reviews. perDay: the most new ones in a
 // day while reviews wait, when the study plan asks for more than usual.
-// Which exams come first, as Jaiden asked: State, then questions seen on more than one exam, then ICDC, then District, then
-// the rest. Only for questions not tried yet; reviews keep their own order. Linked copies share the best place of any of them.
-export function examOrder(questions) {
+// Which exams come first, as Jaiden asked: the level someone is getting ready for, then questions seen on more than one exam, then the
+// other levels, hardest first, then the rest. Only for questions not tried yet; reviews keep their own order. Linked copies share the best place of any of them.
+export function examOrder(questions, level = 'Association') {
+  const at = [level, ...['ICDC', 'Association', 'District'].filter(l => l !== level)], has = (levels, l) => levels.has(l) || l === 'Association' && levels.has('State');
   const fam = new Map(), repeats = repeated(questions);
   for (const q of questions) { const l = fam.get(q.familyId) || new Set(); for (const o of q.occurrences || []) l.add(o.level); fam.set(q.familyId, l); }
-  const place = new Map([...fam].map(([id, levels]) => [id, levels.has('State') || levels.has('Association') ? 0 : repeats.has(id) ? 1 : levels.has('ICDC') ? 2 : levels.has('District') ? 3 : 4]));
+  const place = new Map([...fam].map(([id, levels]) => [id, has(levels, at[0]) ? 0 : repeats.has(id) ? 1 : has(levels, at[1]) ? 2 : has(levels, at[2]) ? 3 : 4]));
   return q => place.get(q.familyId) ?? 4;
 }
 export function pickQuestions(questions, sessions, { mode = 'adaptive', n = 20, seed, level = 'Association', fresh = null, perDay = STUDY.newPerDay, ...choice } = {}) {
@@ -791,7 +802,7 @@ export function pickQuestions(questions, sessions, { mode = 'adaptive', n = 20, 
   // nearest the target chance.
   const pr = new Map(recommend(iaStats(questions, sessions, level)).ranked.map(r => [r.ia, r.priority]));
   const lv = levels(questions, sessions, choice.ratings), off = q => Math.abs(lv.chance(q) - STUDY.target), topics = new Map();
-  const place = examOrder(questions);
+  const place = examOrder(questions, level);
   for (const q of unseen) { const k = q.ia || null; if (!topics.has(k)) topics.set(k, { w: pr.get(k) || 0.002, list: [] }); topics.get(k).list.push(q); }
   while (out.length < n) {
     const left = [...topics.values()].filter(t => t.list.length); if (!left.length) break;
