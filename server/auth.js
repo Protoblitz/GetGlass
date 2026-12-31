@@ -30,7 +30,7 @@ export function sameInbox(email) {
 }
 
 export const LOGIN_DAYS = 90;
-export const IDLE_SECONDS = 15 * 60;
+export const IDLE_SECONDS = 60 * 60;
 const secure = () => (process.env.VERCEL ? '; Secure' : '');
 export const LOGIN = 'study_login', NONCE = 'study_nonce';
 export const cookie = (name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax${seconds == null ? '' : '; Max-Age=' + seconds}${secure()}`;
