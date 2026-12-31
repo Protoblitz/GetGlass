@@ -12,11 +12,14 @@ import { askSignIn, viewPeople } from './account.js';
 import { glass, pour, graphs, testScores, drawGraphs } from './home.js';
 import { makeTests } from './tests.js';
 import { isTest, mergeTests, regrade } from './tests-model.js';
-import { ALL_DAYS, joinGlasses, progress, toSave } from './plan-model.js';
+import { ALL_DAYS, joinGlasses, pickOf, planned, progress, toSave } from './plan-model.js';
 import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
+import { makePalette } from './palette.js';
+import { streak, dailyGoal } from './streak.js';
+import { makeProfile, applyLook, startPage } from './profile.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -360,6 +363,8 @@ function toast(msg, bad) {
 const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
+  if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
+  applyLook(S.meta.settings); PROFILE.badge();
   let name = (location.hash || '#today').slice(1);
   if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
     if (name === 'signin') return location.reload();
@@ -376,9 +381,9 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Account', 'People'], tutoring: ['data', 'Account', 'Tutoring'] };
+const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
-  $('#where').textContent = tab === 'data' ? 'Account' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
+  $('#where').textContent = tab === 'data' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
   el.hidden = !c; el.innerHTML = c ? `<a href="#${c[0]}">${c[1]}</a><span aria-hidden="true">/</span><span aria-current="page">${c[2]}</span>` : '';
 }
@@ -405,7 +410,7 @@ matchMedia('(min-width: 700px)').addEventListener('change', () => drawer(false))
 addEventListener('popstate', () => drawer(false));
 // Works out today, saves finished days, and says when one is done.
 function note() {
-  const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses), was = S.meta.glasses, doc = toSave(was, p);
+  const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS), was = S.meta.glasses, doc = toSave(was, p);
   if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); }
   return { p };
 }
@@ -460,6 +465,7 @@ function viewToday() {
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
+  const daily = dailyGoal(S.meta.settings.daily), run = streak(sessions(), daily);
   if (pick) title = 'Pick your plan';
   else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice anyway'; }
   else if (!p.choice || days <= 0) title = 'Practice';
@@ -492,13 +498,15 @@ function viewToday() {
       <dl class="props">
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
+        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#data">Change goal</a></dd></div>` : ''}
+        ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd>${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>
       ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
         : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
       ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
     </div>
-    ${graphs(h, exam)}
+    ${S.meta.settings.graphs === false ? '' : graphs(h, exam)}
   </div></section>`;
   pour(share); drawGraphs(h);
   PLANNER.bindOptions(() => { route(); scrollTo(0, 0); });
@@ -526,10 +534,12 @@ const TODAY = "Today's plan", WARMUP = 'Warm-up';
 // The next piece of today: its share of new ones and reviews, up to `set` at a time. With nothing left, a short smart pick.
 function startToday() {
   const open = waitingSets().find(s => s.label === TODAY && localISO(new Date(lastAt(s))) === localISO()); if (open) return resumeSet(open.id);
-  const t = progress(questions(), sessions(), S.meta.plan, S.meta.glasses).today, size = STUDY.plan.set;
-  if (!t?.left) return startSession({ mode: 'adaptive', n: t ? 10 : size });
+  const t = progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS).today, size = STUDY.plan.set;
+  // A plan that leaves things out asks only from what it holds.
+  const { exams, diff } = pickOf(S.meta.plan), only = exams.length || diff.all?.length ? new Set(planned(questions(), S.meta.plan, RATINGS).map(q => q.id)) : null;
+  if (!t?.left) return startSession({ mode: 'adaptive', n: t ? 10 : size, only });
   const n = t.left <= size * 1.25 ? t.left : size;
-  startSession({ mode: 'adaptive', n, fresh: Math.round(n * t.freshLeft / (t.freshLeft + t.reviewLeft)), label: TODAY });
+  startSession({ mode: 'adaptive', n, fresh: Math.round(n * t.freshLeft / (t.freshLeft + t.reviewLeft)), label: TODAY, only });
 }
 
 // ---------------------------------------------------------------------------
@@ -560,7 +570,7 @@ function bindStart() {
 // ---------------------------------------------------------------------------
 // n of 0 means no limit: questions arrive BATCH at a time until you end the set.
 const BATCH = 20;
-const pickMore = (mix, except, n) => pickQuestions(questions(), sessions(), { perDay: Math.max(STUDY.newPerDay, progress(questions(), sessions(), S.meta.plan, S.meta.glasses).today?.fresh || 0), ...mix, ratings: RATINGS, level: level(), except, n });
+const pickMore = (mix, except, n) => pickQuestions(questions(), sessions(), { perDay: Math.max(STUDY.newPerDay, progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS).today?.fresh || 0), ...mix, ratings: RATINGS, level: level(), except, n });
 const mixOf = s => ({ mode: s.mode, ia: s.ia, diff: s.diff, exam: s.exam });
 // Practice sets left halfway, newest first. They wait on Home and on the Practice page until resumed or ended.
 const lastAt = s => s.items[s.items.length - 1]?.at || s.startedAt;
@@ -1264,12 +1274,8 @@ function viewProgress() {
 function viewData() {
   main.innerHTML = `
   <section class="band"><div class="wrap settings">
-    <h1>Your account</h1>
-    <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}</p>
-    <div class="panel">
-      <h2>Light or dark</h2>
-      <div class="seg">${[['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
-    </div>
+    <h1>Your profile</h1>
+    ${PROFILE.html()}
     <div class="panel">
       <h2 id="hk">Hotkeys</h2>
       <p>Answer questions from the keyboard. Enter always checks your answer as Sure and moves on.</p>
@@ -1277,9 +1283,9 @@ function viewData() {
       <dl class="hotkeys" ${S.meta.settings.hotkeys ? '' : 'hidden'}><dt>A to D, or 1 to 4</dt><dd>Pick an answer</dd><dt>U or G</dt><dd>Check it as unsure or a guess</dd><dt>S</dt><dd>Skip the question</dd><dt>F</dt><dd>Flag the question</dd></dl>
     </div>
     <div class="panel">
-      <h2>Where it's saved</h2>
+      <h2 id="sec-account">Where it's saved</h2>
       <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
-      <p class="row"><button class="btn" id="signout">Sign out</button></p>
+      <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}<button class="btn" id="signout">Sign out</button></p>
     </div>
     <div class="panel">
       <h2>Use it without internet</h2>
@@ -1315,6 +1321,7 @@ function viewData() {
     $('.hotkeys').hidden = !on;
   });
   $('#signout').onclick = signOut;
+  PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
   if ($('#erase')) $('#erase').onclick = async e => {
     if (!confirmInline(e.target, 'Click again. This can\'t be undone')) return;
     e.target.disabled = true;
@@ -1356,6 +1363,16 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
+const PROFILE = makeProfile({ S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
+const PALETTE = makePalette({ esc,
+  allowed: () => S.loaded && !S.me?.guest && document.body.classList.contains('in'),
+  hotkeys: () => !!S.meta.settings.hotkeys,
+  topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(),
+  questions: () => questions().filter(scorable),
+  practise: t => startSession({ mode: 'adaptive', n: 10, ia: [t] }),
+  search: stem => { BANK.q = stem; BANK.page = 0; if (location.hash === '#bank') route(); else location.hash = 'bank'; },
+});
+$('#find').onclick = () => PALETTE.open();
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
@@ -1364,7 +1381,7 @@ const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSes
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
-const PLANNER = makePlan({ goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
+const PLANNER = makePlan({ questions, ratings: () => RATINGS, goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
 globalThis.appStarted = true; // js/offline.js checks this
 // Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {

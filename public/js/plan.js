@@ -1,7 +1,7 @@
 // The Plan page: how much to cover before State, which days, what that makes each day,
 // and when to start. Also the calendar on Progress. app.js passes in its state and helpers, as it does for tests.js.
-import { COMPETITION } from './model.js';
-import { TARGETS, ALL_DAYS, ahead, beginsOn, choose, choiceOn, dayState, startOn } from './plan-model.js';
+import { COMPETITION, DIFFICULTIES, DUPLICATES, difficulty, repeated, scorable } from './model.js';
+import { GROUPS, TARGETS, ALL_DAYS, groupsOf, pickOf, planned, ahead, beginsOn, choose, choiceOn, dayState, startOn } from './plan-model.js';
 
 const NAMES = { light: 'Light', medium: 'Medium', full: 'Full' };
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
@@ -33,6 +33,26 @@ export function makePlan(app) {
       return `<label class="opt"><input type="radio" name="${name}" value="${t}" ${on === t ? 'checked' : ''}><span><b>${NAMES[t]}: ${t === 'full' ? `all ${num(want)}` : num(want)} questions</b><span class="muted">${say}</span></span></label>`;
     }).join('')}</div>`;
   }
+  // What goes in: any mix of exam groups, each at any mix of difficulties.
+  const LABEL = { District: 'District', Association: 'State (Association)', ICDC: 'ICDC', [DUPLICATES]: 'Duplicates', all: 'All questions' };
+  const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  function contents() {
+    const qs = app.questions().filter(scorable), repeats = repeated(qs), { exams, diff } = pickOf(plan()), count = new Map();
+    for (const q of qs) for (const g of groupsOf(q, repeats)) count.set(g, (count.get(g) || new Set()).add(q.familyId));
+    const families = new Set(planned(app.questions(), plan(), app.ratings()).filter(scorable).map(q => q.familyId)).size;
+    const levels = g => `<div class="chips" role="group" aria-label="${LABEL[g]} difficulty">${DIFFICULTIES.map(d => `<button type="button" class="chip" data-level="${d}" data-of="${g}" aria-pressed="${!!diff[g]?.includes(d)}">${DIFF[d]}</button>`).join('')}</div>`;
+    const row = (g, on, n) => `<li class="${on ? 'on' : ''}"><label><input type="checkbox" data-group="${g}" ${on ? 'checked' : ''}><b>${LABEL[g]}</b><span class="muted">${num(n)}</span></label>${on ? levels(g) : ''}</li>`;
+    const rated = qs.some(q => difficulty(q, app.ratings()));
+    return `<h2>What goes in</h2>
+      <p class="muted small">Tick any mix. A question in any ticked group is in.${rated ? ' Under each, pick difficulties, or none for all of them. Difficulty is estimated.' : ''}</p>
+      <ul class="incl ${rated ? '' : 'norate'}">${row('all', !exams.length, new Set(qs.map(q => q.familyId)).size)}${GROUPS.filter(g => count.get(g)).map(g => row(g, exams.includes(g), count.get(g).size)).join('')}</ul>
+      <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} in your plan${families ? '' : '. Pick another difficulty or group'}</p>`;
+  }
+  function setPick(change) {
+    const now = pickOf(plan());
+    save(choose(plan(), { pick: { exams: now.exams, diff: now.diff, ...change } }));
+  }
+
   // Used by Home too, for someone without a plan yet.
   function bindOptions(then) {
     all('.picks3 input').forEach(i => i.onchange = () => { save(choose(plan(), { target: i.value })); then(i.value); });
@@ -87,7 +107,7 @@ export function makePlan(app) {
 
   function view() {
     const { p } = app.note(), next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
-    if (!p.total) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
+    if (!app.questions().some(scorable)) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
     const none = COMPETITION.noDate, over = none || p.daysLeft <= 0, t = none ? null : p.today;
     const line = none ? 'Add your competition date to plan your days.' : over ? `${COMPETITION.level} is here, so there is nothing left to plan. Pick your next level below.` : !c ? `${many(p.daysLeft, 'day')} to ${COMPETITION.level}. Pick how much you want to cover.`
       : next ? `Starts ${dayName(next.day)} with ${next.goal ? `${next.goal} questions` : 'a day off'}. Nothing is asked of you before then.`
@@ -99,7 +119,9 @@ export function makePlan(app) {
       ${app.goal.pick()}
       ${none ? '' : missedLine(p)}
       ${!over && t?.left ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep going' : 'Start today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
-      ${over ? '' : `${options(p, days)}
+      ${over ? '' : `${contents()}
+      <h2>How much of it</h2>
+      ${p.total ? options(p, days) : ''}
       <h2>Study days</h2>
       <div class="chips" role="group" aria-label="Study days">${DAYS.map(([d, l]) => `<button type="button" class="chip" data-day="${d}" aria-pressed="${days.includes(d)}" ${c ? '' : 'disabled'}>${l}</button>`).join('')}</div>
       <p class="muted small">Weekend days carry twice as much as weekdays. Miss a day and its questions spread over the days you have left. A practice test counts toward the day too.</p>
@@ -115,6 +137,14 @@ export function makePlan(app) {
     const again = sel => { const y = scrollY; view(); scrollTo(0, y); $(sel)?.focus({ preventScroll: true }); };
     app.goal.bind(again);
     bindOptions(t => { again(`.picks3 [value="${t}"]`); });
+    all('[data-group]').forEach(i => i.onchange = () => {
+      const g = i.dataset.group, { exams } = pickOf(plan());
+      setPick({ exams: g === 'all' ? [] : i.checked ? [...exams, g] : exams.filter(x => x !== g) }); again(`[data-group="${g}"]`);
+    });
+    all('[data-level]').forEach(b => b.onclick = () => {
+      const { level: d, of: g } = b.dataset, { diff } = pickOf(plan()), has = diff[g] || [];
+      setPick({ diff: { ...diff, [g]: has.includes(d) ? has.filter(x => x !== d) : [...has, d] } }); again(`[data-level="${d}"][data-of="${g}"]`);
+    });
     all('[data-day]').forEach(b => b.onclick = () => {
       const d = +b.dataset.day, now = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort();
       if (!now.length) return toast('Keep at least one study day.');
