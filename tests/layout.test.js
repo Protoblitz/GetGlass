@@ -23,3 +23,13 @@ test('anything odd that was saved is made safe', () => {
 test('empty rows close up, gaps beside a widget stay', () => {
   assert.deepEqual(compact([{ id: 'a', x: 2, y: 3, w: 1, h: 1 }, { id: 'b', x: 0, y: 9, w: 1, h: 1 }]).map(p => [p.x, p.y]), [[2, 0], [0, 1]]);
 });
+
+test('each corner resizes and leaves the opposite one where it was', async () => {
+  const { stretch } = await import('../public/js/layout.js');
+  const from = [{ id: 'quick', x: 1, y: 1, w: 2, h: 2 }], box = (c, dw, dh) => { const p = stretch(from, 'quick', c, dw, dh, 4)[0]; return [p.x, p.y, p.w, p.h]; };
+  assert.deepEqual(box('se', 1, 1), [1, 1, 3, 3]);
+  assert.deepEqual(box('nw', -1, -1), [0, 0, 3, 3]);
+  assert.deepEqual(box('ne', 1, -1), [1, 0, 3, 3]);
+  assert.deepEqual(box('sw', 1, 1), [2, 1, 1, 3]);
+  assert.deepEqual(box('nw', 0, -3), [1, 0, 2, 3]);
+});

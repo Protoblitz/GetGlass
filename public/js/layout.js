@@ -57,6 +57,14 @@ export function resize(layout, id, w, h, cols) {
   const [wide, tall] = sizeFor(id, w, h, cols), p = inside({ ...layout.find(p => p.id === id), w: wide, h: tall }, cols);
   return settle(layout.map(q => q.id === id ? p : q), p);
 }
+// A corner ('nw', 'ne', 'sw' or 'se') dragged by dw columns and dh rows. The opposite corner stays put, unless the widget would leave the grid.
+export function stretch(layout, id, corner, dw, dh, cols) {
+  const was = layout.find(p => p.id === id), left = corner[1] === 'w', top = corner[0] === 'n';
+  // A widget can't grow upward past the first row.
+  const tall = was.h + (top ? -dh : dh), [w, h] = sizeFor(id, was.w + (left ? -dw : dw), top ? Math.min(tall, was.y + was.h) : tall, cols);
+  const x = Math.max(0, Math.min(cols - w, left ? was.x + was.w - w : was.x)), y = Math.max(0, top ? was.y + was.h - h : was.y);
+  return resize(layout.map(p => p.id === id ? { ...p, x, y } : p), id, w, h, cols);
+}
 // Outside editing, rows with nothing to show close up.
 export function compact(shown) {
   const used = new Set(shown.flatMap(p => Array.from({ length: p.h }, (_, i) => p.y + i))), rows = [...used].sort((a, b) => a - b);

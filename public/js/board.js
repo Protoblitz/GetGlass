@@ -1,5 +1,5 @@
 // Draws the Home grid and lets it be rearranged: drag a widget, or use its arrow buttons; change its size; take it off or put it back.
-import { WIDGETS, compact, move, normalize, resize, sizeFor } from './layout.js';
+import { WIDGETS, compact, move, normalize, resize, stretch } from './layout.js';
 
 const WIDE = '(min-width: 700px)';
 export function makeBoard({ S, $, esc, save, redraw }) {
@@ -19,9 +19,9 @@ export function makeBoard({ S, $, esc, save, redraw }) {
     const tools = p => `<div class="tools" role="group" aria-label="Arrange ${WIDGETS[p.id].title}"><button type="button" class="grab" data-grab="${p.id}" aria-expanded="${picked === p.id}" aria-label="Drag ${WIDGETS[p.id].title}. Arrow keys move it">⠿ ${WIDGETS[p.id].title}</button><button type="button" data-drop="${p.id}" aria-label="Remove ${WIDGETS[p.id].title}">✕</button></div>
       ${picked === p.id ? `<div class="tools nudges">${[['←', -1, 0, 'Move left'], ['↑', 0, -1, 'Move up'], ['↓', 0, 1, 'Move down'], ['→', 1, 0, 'Move right']].map(([t, x, y, l]) => nudge(p, `data-step="${p.id}" data-dx="${x}" data-dy="${y}"`, l, t)).join('')}${[['W+', 1, 0, 'Wider'], ['W−', -1, 0, 'Narrower'], ['H+', 0, 1, 'Taller'], ['H−', 0, -1, 'Shorter']].map(([t, w, h, l]) => nudge(p, `data-grow="${p.id}" data-dw="${w}" data-dh="${h}"`, l, t)).join('')}</div>` : ''}`;
     const gone = [...hidden].filter(id => id in parts);
-    return `<div class="boardbar">${editing ? `<span class="muted small">Drag a name to move, or a corner to resize. ${cols() === 4 ? 'Wide screens' : 'Phones'} keep their own layout.</span><button type="button" class="link" id="breset">Reset</button><button type="button" class="btn small primary" id="bdone">Done</button>` : '<button type="button" class="link" id="bedit">Customize Home</button>'}</div>
+    return `<div class="boardbar">${editing ? `<span class="muted small">Drag a name to move, or any corner to resize. ${cols() === 4 ? 'Wide screens' : 'Phones'} keep their own layout.</span><button type="button" class="link" id="breset">Reset</button><button type="button" class="btn small primary" id="bdone">Done</button>` : '<button type="button" class="link" id="bedit">Customize Home</button>'}</div>
       ${editing && gone.length ? `<div class="chips tray" role="group" aria-label="Add a widget">${gone.map(id => `<button type="button" class="chip" data-add="${id}">+ ${WIDGETS[id].title}</button>`).join('')}</div>` : ''}
-      <div class="board${editing ? ' editing' : ''}">${shown.map(p => `<section class="w w-${p.id}" data-w="${p.id}" style="${place(p)}">${editing ? tools(p) : ''}<div class="wbody"${editing ? ' inert' : ''}>${parts[p.id] || '<p class="muted">Nothing to show yet.</p>'}</div>${editing ? `<span class="sizer" data-sizer="${p.id}" title="Drag to resize" aria-hidden="true"></span>` : ''}</section>`).join('')}</div>`;
+      <div class="board${editing ? ' editing' : ''}">${shown.map(p => `<section class="w w-${p.id}" data-w="${p.id}" style="${place(p)}">${editing ? tools(p) : ''}<div class="wbody"${editing ? ' inert' : ''}>${parts[p.id] || '<p class="muted">Nothing to show yet.</p>'}</div>${editing ? ['nw', 'ne', 'sw', 'se'].map(c => `<span class="sizer ${c}" data-sizer="${p.id}" data-corner="${c}" title="Drag to resize" aria-hidden="true"></span>`).join('') : ''}</section>`).join('')}</div>`;
   }
   // Moves the boxes without redrawing them, so a drag keeps hold.
   const paint = list => list.forEach(p => { const el = document.querySelector(`[data-w="${p.id}"]`); if (el) el.style.cssText = place(p); });
@@ -45,9 +45,7 @@ export function makeBoard({ S, $, esc, save, redraw }) {
       let next = from; box.classList.add('dragging');
       grip.onpointermove = ev => {
         const style = getComputedStyle(board), gap = parseFloat(style.columnGap) || 0, wide = (board.getBoundingClientRect().width - gap * (cols() - 1)) / cols(), tall = rect.height / was.h;
-        const [w, h] = sizeFor(id, was.w + (ev.clientX - e.clientX) / (wide + gap), was.h + (ev.clientY - e.clientY) / tall, cols());
-        // A widget at the right edge grows leftward, so it can still get wider.
-        next = resize(from.map(p => p.id === id ? { ...p, x: Math.min(p.x, cols() - w) } : p), id, w, h, cols()); paint(next);
+        next = stretch(from, id, grip.dataset.corner, Math.round((ev.clientX - e.clientX) / (wide + gap)), Math.round((ev.clientY - e.clientY) / tall), cols()); paint(next);
         if (ev.clientY > innerHeight - 50) scrollBy(0, 14);
       };
       grip.onpointerup = grip.onpointercancel = ev => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; if (ev.type === 'pointerup') commit(next); again(`[data-grab="${id}"]`); };
