@@ -380,6 +380,23 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 #palette input{width:100%;box-sizing:border-box;min-height:44px}
 #palette ul{list-style:none;margin:8px 0 0;padding:0}#palette li{display:flex;justify-content:space-between;gap:16px;align-items:center;min-height:40px;padding:4px 10px;border-radius:var(--r);cursor:pointer}
 #palette li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#palette li small{flex:none;color:var(--mute)}#palette li[aria-selected=true],#palette li[role=option]:hover{background:var(--on-nav)}
+/* Accent colors to pick from. Each keeps its contrast with the text on it in both themes. */
+:root[data-accent=green]{--acc:light-dark(#1F7A4D,#5CC98F);--sel:light-dark(#E3F3EA,#173A29)}
+:root[data-accent=purple]{--acc:light-dark(#6B46C1,#B197FC);--sel:light-dark(#EEE9FB,#2D2450)}
+:root[data-accent=orange]{--acc:light-dark(#A84C08,#F59F54);--sel:light-dark(#FBEADD,#442812)}
+:root[data-accent=pink]{--acc:light-dark(#B3246B,#F283B6);--sel:light-dark(#FBE6F0,#46182F)}
+:root[data-text=big] #main{zoom:1.1}:root[data-text=bigger] #main{zoom:1.2}
+:root[data-calm] *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+#gear{text-decoration:none}.avatar{text-decoration:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--on);font-size:14px;font-weight:600;line-height:1}
+.avatar.big{width:72px;height:72px;font-size:32px;flex:none}
+.who{display:flex;gap:18px;align-items:center;margin:4px 0 18px}.who p{margin:0;overflow-wrap:anywhere}.who .name{font-size:28px;font-weight:700;line-height:1.2}
+.stats{display:flex;flex-wrap:wrap;gap:1px;list-style:none;margin:0 0 20px;padding:0;background:var(--line);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden}
+.stats li{flex:1 1 100px;background:var(--field);padding:12px 14px}.stats b{display:block;font-size:22px;line-height:1.25}.stats span{color:var(--mute);font-size:13px}
+.jump{margin-bottom:8px}.settings .panel,#sec-account{scroll-margin-top:72px}
+.settings p.lbl{margin:18px 0 8px}.settings .seg+.lbl,.settings p.muted+.lbl{margin-top:18px}
+.swatches .btn{display:flex;align-items:center;gap:8px}.dot{width:12px;height:12px;border-radius:50%}.dot.blue{background:#0066CC}.dot.green{background:#1F7A4D}.dot.purple{background:#6B46C1}.dot.orange{background:#A84C08}.dot.pink{background:#B3246B}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:52px;border-top:1px solid var(--line);cursor:pointer}.switch:first-of-type{margin-top:18px}.switch b{display:block;font-weight:600;font-size:15px}.switch small{color:var(--mute);font-size:13px}
+.switch input{appearance:none;flex:none;width:40px;height:24px;margin:0;border-radius:12px;background:var(--edge);position:relative;cursor:pointer;transition:background var(--t)}.switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform var(--t)}.switch input:checked{background:var(--acc)}.switch input:checked::after{transform:translateX(16px)}
 </style>
 <script src="/js/tables.js"></script>
 </head>

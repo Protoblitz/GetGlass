@@ -19,6 +19,7 @@ import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
 import { makePalette } from './palette.js';
 import { streak, dailyGoal } from './streak.js';
+import { makeProfile, applyLook, startPage } from './profile.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -362,6 +363,8 @@ function toast(msg, bad) {
 const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
+  if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
+  applyLook(S.meta.settings); PROFILE.badge();
   let name = (location.hash || '#today').slice(1);
   if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
     if (name === 'signin') return location.reload();
@@ -496,14 +499,14 @@ function viewToday() {
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
         ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#data">Change goal</a></dd></div>` : ''}
-        ${run.days ? `<div><dt>${ICON.today}Streak</dt><dd>${many(run.days, 'day')}</dd></div>` : ''}
+        ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd>${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>
       ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
         : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
       ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
     </div>
-    ${graphs(h, exam)}
+    ${S.meta.settings.graphs === false ? '' : graphs(h, exam)}
   </div></section>`;
   pour(share); drawGraphs(h);
   PLANNER.bindOptions(() => { route(); scrollTo(0, 0); });
@@ -1270,19 +1273,7 @@ function viewData() {
   main.innerHTML = `
   <section class="band"><div class="wrap settings">
     <h1>Your profile</h1>
-    <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}</p>
-    <div class="panel">
-      <h2>About you</h2>
-      <label class="lbl">Your name <input type="text" id="pname" maxlength="20" autocomplete="nickname" value="${esc(S.meta.settings.nick || '')}"></label>
-      <p class="muted small">Filled in for you when you challenge a friend or join a chapter.</p>
-      <label class="lbl">Questions a day <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(S.meta.settings.daily)}"></label>
-      <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
-      ${GOAL.pick()}
-    </div>
-    <div class="panel">
-      <h2>Light or dark</h2>
-      <div class="seg">${[['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
-    </div>
+    ${PROFILE.html()}
     <div class="panel">
       <h2 id="hk">Hotkeys</h2>
       <p>Answer questions from the keyboard. Enter always checks your answer as Sure and moves on.</p>
@@ -1290,9 +1281,9 @@ function viewData() {
       <dl class="hotkeys" ${S.meta.settings.hotkeys ? '' : 'hidden'}><dt>A to D, or 1 to 4</dt><dd>Pick an answer</dd><dt>U or G</dt><dd>Check it as unsure or a guess</dd><dt>S</dt><dd>Skip the question</dd><dt>F</dt><dd>Flag the question</dd></dl>
     </div>
     <div class="panel">
-      <h2>Where it's saved</h2>
+      <h2 id="sec-account">Where it's saved</h2>
       <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
-      <p class="row"><button class="btn" id="signout">Sign out</button></p>
+      <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}<button class="btn" id="signout">Sign out</button></p>
     </div>
     <div class="panel">
       <h2>Use it without internet</h2>
@@ -1328,10 +1319,7 @@ function viewData() {
     $('.hotkeys').hidden = !on;
   });
   $('#signout').onclick = signOut;
-  const mine = (field, value) => { S.meta.settings[field] = value; editMeta('settings', { [field]: value }).then(() => toast('Saved.')); };
-  $('#pname').onchange = e => { e.target.value = e.target.value.replace(/\s+/g, ' ').trim(); mine('nick', e.target.value); };
-  $('#pdaily').onchange = e => { e.target.value = dailyGoal(e.target.value); mine('daily', +e.target.value); };
-  GOAL.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); toast('Saved.'); });
+  PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
   if ($('#erase')) $('#erase').onclick = async e => {
     if (!confirmInline(e.target, 'Click again. This can\'t be undone')) return;
     e.target.disabled = true;
@@ -1373,6 +1361,7 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
+const PROFILE = makeProfile({ S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const PALETTE = makePalette({ esc,
   allowed: () => S.loaded && !S.me?.guest && document.body.classList.contains('in'),
   hotkeys: () => !!S.meta.settings.hotkeys,
