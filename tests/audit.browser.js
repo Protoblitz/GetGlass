@@ -15,7 +15,11 @@ const shown = () => p.$$eval('.choice', l => l.map(x => [x.querySelector('.let')
 await p.goto(U);
 await p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) });
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
   const T = ['Pricing', 'Promotion', 'Selling'], ago = Date.now() - 4 * 864e5;
   const puts = Array.from({ length: 60 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which of these choices is the right one?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % 3] }]);
   puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: ago, endedAt: ago + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'B', correct: false, confidence: 'unsure', ms: 9, at: ago + i })) }], ['meta', { id: 'settings', hotkeys: true }]);

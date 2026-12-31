@@ -12,6 +12,6 @@ const [app] = server.listeners('request'); server.removeAllListeners('request');
 server.on('request', async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname !== '/fake-google') return app(req, res);
-  res.end(await new SignJWT({ email: u.searchParams.get('email'), email_verified: true, nonce: u.searchParams.get('nonce') }).setProtectedHeader({ alg: 'RS256' }).setIssuer('https://accounts.google.com').setAudience('local-test').setIssuedAt().setExpirationTime('5m').sign(privateKey));
+  res.end(await new SignJWT({ sub: u.searchParams.get('email').toLowerCase(), email: u.searchParams.get('email'), email_verified: true, nonce: u.searchParams.get('nonce') }).setProtectedHeader({ alg: 'RS256' }).setIssuer('https://accounts.google.com').setAudience('local-test').setIssuedAt().setExpirationTime('5m').sign(privateKey));
 });
-server.listen(process.env.PORT || 3000);
+server.listen(process.env.PORT || 3000, '127.0.0.1');

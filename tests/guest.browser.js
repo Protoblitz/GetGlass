@@ -12,7 +12,12 @@ const person = async (w = 1280, h = 900, scheme = 'light') => {
 };
 const login = async (p, email) => { assert.equal(await p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  return (await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) })).status;
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
+  return loginResponse.status;
 }, email), 200); await p.goto(U); await p.reload(); };
 const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/g-${n}.png` }); };
 const main = p => p.innerText('main'), dbs = p => p.evaluate(async () => (await indexedDB.databases()).map(d => d.name));

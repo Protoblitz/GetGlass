@@ -19,6 +19,11 @@ create table if not exists logins (
   email text not null references members(email) on delete cascade,
   expires_at timestamptz not null
 );
+alter table members add column if not exists google_sub text;
+create unique index if not exists members_google_sub on members(google_sub);
+-- A NULL mode identifies a login created before device preferences existed.
+alter table logins add column if not exists remembered boolean;
+alter table logins add column if not exists idle_until timestamptz;
 create index if not exists logins_email on logins(email);
 create table if not exists docs (
   email text not null references members(email) on delete cascade,

@@ -41,7 +41,21 @@ export function leftOver(mine, kept) {
 // The server gives an item's fields back in another order, so compare them sorted.
 const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
 const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+// Shared computers use the same sync logic, with tab-only copies of the three stores.
+function memoryStore() {
+  const values = new Map();
+  const keys = (range, limit) => [...values.keys()].filter(k => !range || range.includes(k)).sort().slice(0, limit);
+  return {
+    get: k => Promise.resolve(structuredClone(values.get(k))),
+    put: (v, k) => values.set(k, structuredClone(v)),
+    delete: k => values.delete(k),
+    count: () => Promise.resolve(values.size),
+    getAllKeys: (range, limit) => Promise.resolve(keys(range, limit)),
+    getAll: (range, limit) => Promise.resolve(keys(range, limit).map(k => structuredClone(values.get(k)))),
+  };
+}
+
+const reqP = r => r instanceof Promise ? r : new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const dbName = email => 'study:' + email;
 function openDb(email) {
   return new Promise((res, rej) => {
@@ -74,13 +88,24 @@ export function overlay(doc, mine, fields) {
 }
 
 // local: a guest's answers. They stay in this browser and nothing is ever sent.
-export async function openStore(email, { onStatus = () => {}, onRemote = () => {}, onWait = () => {}, patience = 4000, local = false } = {}) {
-  const db = await openDb(email);
+export async function openStore(email, { onStatus = () => {}, onRemote = () => {}, onWait = () => {}, patience = 4000, temporary = false, local = false } = {}) {
+  const db = temporary ? null : await openDb(email);
+  const memory = temporary && { docs: memoryStore(), outbox: memoryStore(), kv: memoryStore() };
+  let queue = Promise.resolve();
   const key = (coll, id) => coll + '\n' + id;
   const split = k => { const i = k.indexOf('\n'); return [k.slice(0, i), k.slice(i + 1)]; };
   let rev = 0, flushing = null, timer = null, again = null, opening = true, closed = false, fails = 0;
 
   function tx(stores, mode, fn) {
+    if (temporary) {
+      // Serialize async read/modify/write operations just like IndexedDB transactions.
+      const result = queue.then(() => {
+        if (closed) throw new Error('This tab is signed out.');
+        return fn(name => memory[name]);
+      });
+      queue = result.catch(() => {});
+      return result;
+    }
     return new Promise((res, rej) => {
       const t = db.transaction(stores, mode); let out;
       t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error || new Error('This browser could not save.'));
@@ -91,7 +116,7 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
   const kvSet = (k, v) => tx(['kv'], 'readwrite', s => { s('kv').put(v, k); });
 
   // Tabs of one browser share this storage but each keeps its own copy in memory, so a tab says which items it changed.
-  const tabs = 'BroadcastChannel' in globalThis ? new BroadcastChannel(dbName(email)) : null; let hearing = Promise.resolve();
+  const tabs = !temporary && 'BroadcastChannel' in globalThis ? new BroadcastChannel(dbName(email)) : null; let hearing = Promise.resolve();
   const tell = list => { if (tabs && !closed && list.length) tabs.postMessage(list.map(([coll, id]) => key(coll, id))); };
   if (tabs) tabs.onmessage = e => { if (opening || closed) return; hearing = hearing.then(async () => {
     const list = await tx(['docs'], 'readonly', async s => { const out = []; for (const k of e.data) out.push([...split(k), await reqP(s('docs').get(k)) || null]); return out; });
@@ -268,7 +293,7 @@ export async function openStore(email, { onStatus = () => {}, onRemote = () => {
     },
     waiting: () => tx(['outbox'], 'readonly', s => reqP(s('outbox').count())),
     kvGet, kvSet, sync,
-    close() { closed = true; clearTimeout(timer); clearTimeout(again); removeEventListener('online', sync); document.removeEventListener('visibilitychange', onVisible); tabs?.close(); db.close(); },
+    close() { closed = true; clearTimeout(timer); clearTimeout(again); removeEventListener('online', sync); document.removeEventListener('visibilitychange', onVisible); tabs?.close(); db?.close(); },
   };
 }
 

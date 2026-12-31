@@ -3,7 +3,7 @@
 import { readBank } from './bank.js';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
-import { sha256, newToken, googleEmail, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS } from './auth.js';
+import { sha256, newToken, googleIdentity, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS, IDLE_SECONDS } from './auth.js';
 import { OWN } from '../public/js/samples.js';
 
 const COLLS = new Set(['questions', 'sessions', 'sources', 'meta']);
@@ -50,24 +50,30 @@ const traffic = async (me, bytes) => { if (!me.is_admin && bytes > BIG) await li
 const stored = async () => Number((await query('select pg_database_size(current_database()) as n')).rows[0].n);
 const ipOf = req => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
 
-async function signIn(res, email) {
+async function signIn(res, email, remember, previous) {
   const t = newToken();
-  await query('delete from logins where expires_at < now()');
+  await query('delete from logins where expires_at < now() or idle_until < now()');
   await query('delete from attempts where reset_at < now()');
-  await query('insert into logins (token_hash, email, expires_at) values ($1, $2, now() + make_interval(days => $3))', [sha256(t), email, LOGIN_DAYS]);
-  res.setHeader('Set-Cookie', [cookie(LOGIN, t, LOGIN_DAYS * 86400), cookie(NONCE, '', 0)]);
+  await query(`insert into logins (token_hash, email, expires_at, remembered, idle_until)
+    values ($1, $2, now() + make_interval(days => $3), $4, case when $4 then null else now() + make_interval(secs => $5) end)`,
+    [sha256(t), email, remember ? LOGIN_DAYS : 1, remember, IDLE_SECONDS]);
+  if (previous) await query('delete from logins where token_hash = $1', [previous.token_hash]);
+  res.setHeader('Set-Cookie', [cookie(LOGIN, t, remember ? LOGIN_DAYS * 86400 : null), cookie(NONCE, '', 0)]);
+  return sha256(sha256(t));
 }
 async function whoIs(req) {
   const t = readCookie(req.headers.cookie, LOGIN);
   if (!t) return null;
   const { rows } = await query(
-    `select m.email, m.is_admin, m.last_seen from logins l join members m using (email)
-     where l.token_hash = $1 and l.expires_at > now() and m.active`, [sha256(t)]);
+    `select m.email, m.is_admin, m.last_seen, l.remembered, l.token_hash from logins l join members m using (email)
+     where l.token_hash = $1 and l.expires_at > now() and (l.idle_until is null or l.idle_until > now()) and m.active`, [sha256(t)]);
   const me = rows[0] || null;
   if (me && (!me.last_seen || Date.now() - me.last_seen.getTime() > 3600e3)) await query('update members set last_seen = now() where email = $1', [me.email]);
   return me;
 }
 const publicMe = m => ({ email: m.email, admin: m.is_admin });
+// A public label lets a delayed logout target only the login it came from.
+const device = me => ({ legacy: me.remembered === null, remember: me.remembered === true, session: sha256(me.token_hash) });
 
 const GONE = 'This challenge isn\'t there any more. Ask your friend for a new one.';
 const nickname = v => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 20).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
@@ -80,7 +86,13 @@ async function board(code, me) {
 
 // ---- Routes. `open` ones work without a login; `admin` ones need the site owner. ----
 const routes = {
-  'GET /me': { open: true, async run({ me }) { return { me: me ? publicMe(me) : null }; } },
+  'GET /me': { open: true, async run({ me }) { return { me: me ? publicMe(me) : null, ...(me && device(me)) }; } },
+
+  'POST /activity': { async run({ me, body }) {
+    if (body.session !== sha256(me.token_hash)) throw new Http(409, 'Account changed.');
+    await query('update logins set idle_until = now() + make_interval(secs => $2) where token_hash = $1 and remembered = false and idle_until > now()', [me.token_hash, IDLE_SECONDS]);
+    return { ok: true };
+  } },
 
   'GET /bank': { async run() {
     return readBank();
@@ -93,26 +105,41 @@ const routes = {
     return { clientId: process.env.GOOGLE_CLIENT_ID || null, nonce: sha256(nonce) };
   } },
 
-  'POST /login': { open: true, async run({ req, res, body }) {
+  'POST /login': { open: true, async run({ req, res, body, me }) {
     await limit(`ip:${ipOf(req)}`, 60, 15);
-    const email = await googleEmail(body.credential, readCookie(req.headers.cookie, NONCE));
-    if (!email) throw new Http(401, 'Google sign-in didn\'t go through. Reload the page and try again.');
-    // Anyone can join; the owner can block someone afterwards.
-    const find = () => query('select email, is_admin, active from members where inbox = $1', [sameInbox(email)]);
-    let { rows } = await find();
-    if (!rows[0]) {
+    const identity = await googleIdentity(body.credential, readCookie(req.headers.cookie, NONCE));
+    if (!identity) throw new Http(401, 'Google sign-in didn\'t go through. Reload the page and try again.');
+    const { subject } = identity, email = cleanEmail(identity.email), inbox = sameInbox(email);
+    // Keep the original email as the internal key for synced records and existing offline copies.
+    const find = async () => (await query(`select email, is_admin, active, google_sub, last_seen from members
+      where google_sub = $1 or inbox = $2 order by (google_sub = $1) desc nulls last`, [subject, inbox])).rows[0];
+    let member = await find();
+    if (!member) {
       if (await stored() > JOIN_UNTIL) throw new Http(403, 'Glass Bound is full right now, so new people can\'t join yet.');
       await limit('joined today', JOIN_PER_DAY, 1440, 'A lot of new people joined today. Try again tomorrow.');
-      await query('insert into members (email, inbox) values ($1, $2) on conflict (inbox) do nothing', [cleanEmail(email), sameInbox(email)]);
-      ({ rows } = await find());
+      await query('insert into members (email, inbox, google_sub) values ($1, $2, $3) on conflict do nothing', [email, inbox, subject]);
+      member = await find();
     }
-    if (!rows[0]?.active) throw new Http(403, `${email} can't use this site. Try a different Google account.`);
-    await signIn(res, rows[0].email);
-    return { me: publicMe(rows[0]) };
+    if (!member?.active) throw new Http(403, 'This account is blocked.');
+    if (member.google_sub === null) {
+      // A school can recycle addresses. Require an existing session or an independently verified link.
+      const firstOwner = member.is_admin && !member.last_seen && sameInbox(process.env.ADMIN_EMAIL || '') === inbox;
+      const existingLogin = me?.email === member.email && me.remembered === null;
+      if (!inbox.endsWith('@gmail.com') && !firstOwner && !existingLogin) {
+        throw new Http(403, 'Verify your account from a browser where you are still signed in, or contact the site owner to recover your progress.');
+      }
+      await query('update members set google_sub = $1 where email = $2 and google_sub is null', [subject, member.email]);
+      member = await find();
+    }
+    if (!member?.active || member.google_sub !== subject) throw new Http(403, 'This address belongs to another study account. Contact the site owner.');
+    const remember = body.remember === true;
+    const session = await signIn(res, member.email, remember, me);
+    return { me: publicMe(member), remember, session };
   } },
 
-  'POST /logout': { open: true, async run({ req, res }) {
+  'POST /logout': { open: true, async run({ req, res, body }) {
     const t = readCookie(req.headers.cookie, LOGIN);
+    if (t && body.session && body.session !== sha256(sha256(t))) return { ok: true };
     if (t) await query('delete from logins where token_hash = $1', [sha256(t)]);
     res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
     return { ok: true };
