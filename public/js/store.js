@@ -71,7 +71,7 @@ export function forgetDevice(email) {
     const r = indexedDB.deleteDatabase(dbName(email));
     r.onsuccess = () => resolve();
     r.onerror = () => reject(new Error('Could not clear saved data on this device.'));
-    r.onblocked = () => reject(new Error('Close other GlassBound tabs and try again.'));
+    r.onblocked = () => reject(new Error('Close other GetGlass tabs and try again.'));
   });
 }
 

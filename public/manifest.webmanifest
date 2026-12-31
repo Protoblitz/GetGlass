@@ -1,6 +1,6 @@
 {
-  "name": "Glass Bound",
-  "short_name": "Glass Bound",
+  "name": "GetGlass",
+  "short_name": "GetGlass",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F8FC",

@@ -115,7 +115,7 @@ const routes = {
       where google_sub = $1 or inbox = $2 order by (google_sub = $1) desc nulls last`, [subject, inbox])).rows[0];
     let member = await find();
     if (!member) {
-      if (await stored() > JOIN_UNTIL) throw new Http(403, 'Glass Bound is full right now, so new people can\'t join yet.');
+      if (await stored() > JOIN_UNTIL) throw new Http(403, 'GetGlass is full right now, so new people can\'t join yet.');
       await limit('joined today', JOIN_PER_DAY, 1440, 'A lot of new people joined today. Try again tomorrow.');
       await query('insert into members (email, inbox, google_sub) values ($1, $2, $3) on conflict do nothing', [email, inbox, subject]);
       member = await find();
@@ -312,7 +312,7 @@ export default async function handler(req, res) {
     if (route.admin && !me.is_admin) throw new Http(403, 'Only the site owner can do that.');
     // Old tabs keep their local account even when a different login cookie arrives.
     if (url.pathname.replace(/^\/api/, '') === '/docs' && req.headers['x-study-account'] !== encodeURIComponent(me.email)) {
-      throw new Http(409, 'Account changed. Reload GlassBound before syncing.');
+      throw new Http(409, 'Account changed. Reload GetGlass before syncing.');
     }
     let body = {};
     if (req.method !== 'GET') { try { body = await readBody(req); } catch (e) { throw e instanceof Http ? e : new Http(400, 'That request could not be read.'); } }
