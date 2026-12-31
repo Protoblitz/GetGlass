@@ -3,7 +3,7 @@ import { normText } from './model.js';
 
 export async function loadLibrary(store, api) {
   // Replace the old copy in one write only after the new bank is available.
-  const key = 'library-v1', release = 'marketing-3202';
+  const key = 'library-v1', release = 'marketing-3200';
   const { revision, ...saved } = await store.kvGet(key) || {};
   if (revision === release && saved.questions?.length && saved.sources?.length) return saved;
   let bank;

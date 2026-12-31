@@ -1,5 +1,5 @@
 // Someone who isn't signed in must be able to see and press their way in. Run against every new version, local or live:
-// BASE=https://glass-bound.vercel.app/ OUT=folder node tests/signedout.browser.js
+// BASE=https://get-glass.vercel.app/ OUT=folder node tests/signedout.browser.js
 // Google's own script is replaced by a plain button, so this needs no account and no connection to Google.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';

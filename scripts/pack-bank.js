@@ -20,8 +20,8 @@ const bank = questions.map(q => {
   const item = pick(q, 'id fp stemFp stem choices answer answerStatus answerUnsure explanation explanationProvenance ia iaProvenance pi piText refs occurrences');
   return { ...item, origin: 'included', familyId: q.id, familyLinks: [], notes: '', issues: [], answerCandidates: [] };
 });
-if (bank.length !== 3202 || new Set(bank.map(q => q.id)).size !== bank.length || new Set(bank.map(q => q.fp)).size !== bank.length)
-  throw new Error('Expected 3,202 distinct questions.');
+if (bank.length !== 3200 || new Set(bank.map(q => q.id)).size !== bank.length || new Set(bank.map(q => q.fp)).size !== bank.length)
+  throw new Error('Expected 3,200 distinct questions.');
 const compressed = gzipSync(JSON.stringify({ questions: bank, sources: exams }), { level: 9 });
 writeFileSync(new URL('../server/bank.enc', import.meta.url), sealBank(compressed));
 console.log(bank.length, 'questions in', exams.length, 'exams.', compressed.length, 'bytes.');
