@@ -76,6 +76,32 @@ test('an old school account needs its existing login, including during the first
   assert.equal((await pool.query('select count(*)::int as n from logins where email = $1', [email])).rows[0].n, 1);
 });
 
+test('the owner can relink a locked-out account once, and nothing else gets in', { skip }, async () => {
+  const pool = getPool(), email = 'locked@school.example', relink = (extra = {}) => owner('POST', '/members/relink', { email, ...extra });
+  const as = (who, sub) => google(who, email, { claims: { sub } }), listed = async () => (await owner('GET', '/members')).members.find(m => m.email === email);
+  await pool.query('insert into members (email, inbox, last_seen) values ($1, $1, now())', [email]);
+  await pool.query(`insert into docs (email, coll, id, body, seq) values ($1, 'meta', 'plan', '{"id":"plan"}', nextval('docs_seq_no'))`, [email]);
+  const old = client('10.0.0.20'), fresh = client('10.0.0.21');
+  assert.equal((await as(old, 'first')).status, 403);
+  assert.equal((await relink()).status, 200); assert.equal((await listed()).relink, true);
+  assert.equal((await relink({ cancel: true })).status, 200); assert.equal((await as(old, 'first')).status, 403);
+  await relink(); await pool.query("update members set relink_until = now() - interval '1 second' where email = $1", [email]);
+  assert.equal((await listed()).relink, false); assert.equal((await as(old, 'first')).status, 403);
+  await relink();
+  assert.equal((await google(client('10.0.0.22'), 'elsewhere@school.example', { claims: { email_verified: false } })).status, 401);
+  assert.equal((await as(old, 'first')).status, 200);
+  assert.deepEqual((await old('GET', '/docs?since=0')).docs.map(d => d[1]), ['plan']); assert.equal((await listed()).relink, false);
+  // It worked once. A new Google account on the same address needs the owner again, and then the old one is signed out.
+  assert.equal((await as(fresh, 'second')).status, 403);
+  await relink(); assert.equal((await as(fresh, 'second')).status, 200);
+  assert.equal((await old('GET', '/me')).me, null); assert.equal((await as(old, 'first')).status, 403);
+  // Blocking closes an open relink, and the owner's own account never opens one.
+  await relink(); await owner('POST', '/members/block', { email }); assert.equal((await relink()).status, 404);
+  await owner('POST', '/members/unblock', { email }); assert.equal((await as(old, 'first')).status, 403);
+  assert.equal((await owner('POST', '/members/relink', { email: 'owner@example.com' })).status, 400);
+  await pool.query('delete from members where email = $1', [email]);
+});
+
 test('shared logins expire after inactivity and delayed logout leaves a newer login alone', { skip }, async () => {
   const other = client('10.0.0.16');
   const first = await google(other, 'amy@example.com');
@@ -105,7 +131,7 @@ test('forged, stale, borrowed or unverified Google answers are refused', { skip 
 });
 
 test('friends are not admins', { skip }, async () => {
-  for (const [m, p] of [['GET', '/members'], ['POST', '/members/unblock'], ['POST', '/members/block'], ['POST', '/members/delete']]) assert.equal((await amy(m, p, m === 'POST' ? { email: 'owner@example.com' } : undefined)).status, 403, p);
+  for (const [m, p] of [['GET', '/members'], ['POST', '/members/unblock'], ['POST', '/members/block'], ['POST', '/members/relink'], ['POST', '/members/delete']]) assert.equal((await amy(m, p, m === 'POST' ? { email: 'owner@example.com' } : undefined)).status, 403, p);
 });
 
 test('a tab cannot sync under a different login', { skip }, async () => {
