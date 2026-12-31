@@ -106,8 +106,8 @@ export function graphs(h, exam) {
   // Only graphs with something to show; the rest join in as answers come in.
   const ready = [
     (h.daysLeft > 0 || h.days.length > 1) && [h.daysLeft > 0 ? 'Will I finish before State?' : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)],
-    weak ? ['Which topics are weak?', 'Right on the first try. Pick one to practice', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`)]
-      : exam.length && ["What's on the exam the most?", 'Out of 100 questions at State. Pick one to practice', `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
+    weak ? ['Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`)]
+      : exam.length && ["What's on the exam the most?", 'Out of 100 questions at State. Pick one to practice, or <a href="#topics">see every topic</a>', `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
     W.length > 1 && ['Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)],
     h.topics.some(t => t.again) && ['Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)],
   ].filter(Boolean);
