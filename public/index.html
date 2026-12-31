@@ -76,21 +76,20 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 40px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px 32px;margin:12px 0 20px}
 .figs b{display:block;font-size:28px;font-weight:700;line-height:1.15}.figs.sm b{font-size:22px}.figs span{color:var(--mute);font-size:15px}
-/* Homepage, shown before signing in: nothing but the name, the headline, the button and the trophy */
+/* Homepage, shown before signing in: what it is and the two ways in, beside one example question */
 .signed-out>header{display:none}
-.hero{flex:none;height:100dvh;min-height:300px;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(34px + env(safe-area-inset-top)) var(--pad) 0}
-.hero p{font-size:17px;font-weight:600;margin:0}.hero h1{font-size:clamp(48px,8.4vw,88px);line-height:1.05;letter-spacing:-.04em;margin:clamp(22px,4dvh,36px) 0 clamp(22px,3.4dvh,32px)}
-.hero .btn{background:var(--acc);border-color:var(--acc);color:var(--on);font-size:17px;min-height:48px;padding:8px 24px;flex:none}
-.hero .try{font-size:16px;font-weight:400;margin:16px 0 0}.hero .try a{display:inline-block;padding:8px 12px}
-.hero .shelf{flex:1;min-height:0;width:100vw;margin-top:clamp(20px,4.5dvh,44px);display:flex;align-items:flex-end;justify-content:center}
-/* A row of trophies: yours in front, smaller and quieter ones running off both sides. --k is the size, --m and --l the two blues. */
-.shelf{isolation:isolate}.shelf .logo{position:relative;height:calc(min(96%,88vw)*var(--k));width:auto;aspect-ratio:1;margin:0 clamp(-44px,-1.2vw,-18px)}
-.shelf .logo:nth-child(4){z-index:4;--k:1;--m:var(--acc);--l:light-dark(#80B2E6,#CCE4FF)}
-.shelf .logo:is(:nth-child(3),:nth-child(5)){z-index:3;--k:.78;--m:light-dark(#99C2EB,#2F6399);--l:light-dark(#BBD6F2,#4579AF)}
-.shelf .logo:is(:nth-child(2),:nth-child(6)){z-index:2;--k:.6;--m:light-dark(#C2DBF4,#22486F);--l:light-dark(#D6E7F8,#2F5881)}
-.shelf .logo:is(:nth-child(1),:nth-child(7)){z-index:1;--k:.44;--m:light-dark(#D9E8F7,#1F364F);--l:light-dark(#E6F0FA,#274260)}
-@media(max-width:559px){.hero h1{font-size:17.5vw}.shelf .logo{margin:0 -6vw}}
-@media(max-height:560px) and (min-width:560px){.hero{display:grid;grid-template:1fr auto auto 1fr/1fr 1fr;column-gap:32px;justify-items:center;padding-top:20px}.hero h1{font-size:min(8vw,64px);margin:0 0 20px;grid-area:2/1}.hero p{grid-area:1/1}.hero .btn{grid-area:3/1}.hero .try{grid-area:4/1;margin:8px 0 0}.hero .shelf{grid-area:1/2/5/3;margin:0;width:100%}.shelf .logo{height:min(84dvh,44vw);margin:0}.shelf .logo:not(:nth-child(4)){display:none}}
+.hero{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);grid-template-rows:auto 1fr auto;gap:32px 64px;align-items:center;width:100%;max-width:1080px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) var(--pad) calc(20px + var(--foot))}
+.hero p{margin:0}.hero .mark{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:600}
+.hero h1{font-size:clamp(40px,5.6vw,64px);line-height:1.08;letter-spacing:-.035em;margin:0 0 16px}
+.hero .sub{font-size:19px;color:var(--mute);max-width:26em;text-wrap:pretty}
+.hero .go{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 12px}.hero .go .btn{font-size:16px;min-height:48px;padding:8px 22px}
+.hero .fine,.hero .legal{font-size:14px;color:var(--mute)}.hero .legal{grid-column:1/-1;text-align:center}
+.peek{margin:0;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:22px}
+.peek figcaption{font-size:14px;color:var(--mute)}.hero .ask1{font-weight:600;font-size:17px;margin:6px 0 14px}
+.peek ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.peek li{display:flex;gap:12px;align-items:center;border:1px solid var(--soft);border-radius:8px;padding:9px 12px;font-size:15px}
+.peek li b{color:var(--mute);font-size:13px}.peek li.yes{border-color:var(--green);background:var(--okbg);color:var(--green);font-weight:600}.peek li.yes b{color:inherit}
+.hero .because{font-size:15px;margin-top:14px}
+@media(max-width:819px){.hero{grid-template-columns:minmax(0,480px);justify-content:center;grid-template-rows:auto;align-content:start;gap:32px}.hero .go{display:grid}.hero .go .btn{width:100%}}
 .signin{margin:auto;padding:32px var(--pad);text-align:center;max-width:620px}.signin .logo{width:72px;height:72px}.signin h1{margin:16px 0 8px}.signin .lead{margin:0 0 24px;text-wrap:balance}/* color-scheme: without it the browser paints a white box behind Google's button on a dark page */.signin #gbtn{color-scheme:light;display:flex;justify-content:center;min-height:var(--tap);margin-top:28px}
 .muted{color:var(--mute)}.small{font-size:14px}.lead{font-size:16px;text-wrap:pretty}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row.between{justify-content:space-between}.wrapr{align-items:flex-end}
@@ -102,7 +101,7 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .btn.danger{background:var(--badbg);border-color:var(--red);color:var(--red)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .link{background:none;border:0;color:var(--acc);font-weight:500;cursor:pointer;padding:0;min-height:32px;text-align:left}
-.btn:hover:not(:disabled){background:var(--hov)}.btn.primary:hover:not(:disabled),.hero .btn:hover{background:color-mix(in srgb,var(--acc) 88%,var(--ink))}.btn.danger:hover:not(:disabled){background:var(--badbg)}
+.btn:hover:not(:disabled){background:var(--hov)}.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 88%,var(--ink))}.btn.danger:hover:not(:disabled){background:var(--badbg)}
 
 /* Home */
 .today .sub{color:var(--mute);margin:0 0 16px;max-width:36em;text-wrap:pretty}
