@@ -15,7 +15,11 @@ await p.evaluate(async email => {
 await p.reload(); await p.waitForSelector('body.in');
 await p.goto(U + '#data'); await p.fill('#pname', '  Sam   Lee '); await p.press('#pname', 'Tab'); await p.fill('#pdaily', '7'); await p.press('#pdaily', 'Tab'); await p.waitForSelector('#toast.show');
 await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('#pname');
-assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.inputValue('#pdaily'), '7'); console.log('ok  the profile is saved');
+assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.inputValue('#pdaily'), '7'); assert.equal(await p.innerText('#who-name'), 'Sam Lee'); assert.equal(await p.innerText('#gear .avatar'), 'S'); console.log('ok  the profile is saved');
+await p.click('[data-pref=face][data-v="🚀"]'); await p.click('[data-pref=accent][data-v=green]'); await p.click('[data-pref=text][data-v=big]'); await p.click('[data-pref=start][data-v=progress]'); await p.click('[data-switch=graphs]'); await p.waitForTimeout(1500);
+await p.goto(U); await p.waitForURL(/#progress/); await p.waitForSelector('body.in');
+assert.equal(await p.innerText('#gear .avatar'), '🚀'); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.text]), ['green', 'big']);
+await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.equal(await p.locator('.gfx').count(), 0); console.log('ok  picture, color, text size, start page and Home choices stick');
 await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.match(await p.innerText('main'), /0 of 7 answered/); console.log('ok  Home shows the daily goal');
 await p.goto(U + '#chapter'); await p.waitForSelector('#aname'); assert.equal(await p.inputValue('#aname'), 'Sam Lee'); console.log('ok  the name is filled in for a chapter');
 const shown = () => p.evaluate(() => document.querySelector('#palette').open);
