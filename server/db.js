@@ -27,6 +27,9 @@ alter table members add column if not exists relink_until timestamptz;
 alter table logins add column if not exists remembered boolean;
 alter table logins add column if not exists idle_until timestamptz;
 create index if not exists logins_email on logins(email);
+-- Chosen on the profile. Kept in small letters, so no two can differ only by case.
+alter table members add column if not exists username text;
+create unique index if not exists members_username on members(username);
 create table if not exists docs (
   email text not null references members(email) on delete cascade,
   coll text not null,

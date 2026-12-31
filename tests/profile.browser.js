@@ -1,4 +1,4 @@
-// The profile, the daily goal on Home, and the search box.
+// The profile and its username, the daily goal on Home, and what goes into a plan.
 // Needs the dev-google server: BASE=http://localhost:3457/ node tests/profile.browser.js
 import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
@@ -15,22 +15,23 @@ await p.evaluate(async email => {
 await p.reload(); await p.waitForSelector('body.in');
 await p.goto(U + '#data'); await p.fill('#pname', '  Sam   Lee '); await p.press('#pname', 'Tab'); await p.fill('#pdaily', '7'); await p.press('#pdaily', 'Tab'); await p.waitForSelector('#toast.show');
 await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('#pname');
-assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.inputValue('#pdaily'), '7'); assert.equal(await p.innerText('#who-name'), 'Sam Lee'); assert.equal(await p.innerText('#gear .avatar'), 'S'); console.log('ok  the profile is saved');
+assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.inputValue('#pdaily'), '7'); assert.equal(await p.innerText('#who-name'), 'Sam Lee'); console.log('ok  the profile is saved');
 await p.click('[data-pref=face][data-v="🚀"]'); await p.click('[data-pref=accent][data-v=green]'); await p.click('[data-pref=text][data-v=big]'); await p.click('[data-pref=start][data-v=progress]'); await p.click('[data-switch=graphs]'); await p.waitForTimeout(1500);
 await p.goto(U); await p.waitForURL(/#progress/); await p.waitForSelector('body.in');
-assert.equal(await p.innerText('#gear .avatar'), '🚀'); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.text]), ['green', 'big']);
+assert.equal(await p.evaluate(() => document.querySelector('#gear svg') !== null), true); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.text]), ['green', 'big']);
 await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.equal(await p.locator('.gfx').count(), 0); console.log('ok  picture, color, text size, start page and Home choices stick');
 await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.match(await p.innerText('main'), /0 of 7 answered/); console.log('ok  Home shows the daily goal');
 await p.goto(U + '#chapter'); await p.waitForSelector('#aname'); assert.equal(await p.inputValue('#aname'), 'Sam Lee'); console.log('ok  the name is filled in for a chapter');
-const shown = () => p.evaluate(() => document.querySelector('#palette').open);
-await p.goto(U + '#today'); await p.keyboard.press('Control+k'); assert.equal(await shown(), true);
-await p.keyboard.type('progress'); await p.keyboard.press('Enter'); await p.waitForURL(/#progress/); assert.equal(await shown(), false); console.log('ok  search goes to a page');
-await p.click('#find'); await p.keyboard.press('Escape'); assert.equal(await shown(), false); assert.equal(await p.evaluate(() => document.activeElement.id), 'find'); console.log('ok  Escape closes it and gives focus back');
-await p.click('#find'); await p.keyboard.type('keyboard'); await p.keyboard.press('Enter'); assert.match(await p.innerText('#palette'), /Keyboard shortcuts/); await p.keyboard.press('Escape');
-await p.keyboard.press('?'); assert.equal(await shown(), true); await p.keyboard.press('Escape'); console.log('ok  the shortcut list opens');
-await p.click('#find'); await p.keyboard.type('which'); await p.locator('#palette li', { hasText: 'Question' }).first().click(); await p.waitForSelector('#bq'); assert.ok((await p.inputValue('#bq')).length > 5); console.log('ok  a question opens in the bank');
-await p.setViewportSize({ width: 375, height: 700 }); await p.click('#find'); assert.equal(await shown(), true);
-assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({ path: process.env.SHOT || '/dev/null', type: 'png' }).catch(() => {}); console.log('ok  search works on a phone');
+await p.goto(U + '#data'); await p.waitForSelector('#puser');
+const handle = 'sam' + Date.now().toString().slice(-8);
+await p.fill('#puser', '@' + handle.toUpperCase()); await p.press('#puser', 'Tab'); await p.waitForFunction(h => document.querySelector('#who-user').textContent === '@' + h, handle);
+await p.fill('#puser', 'a b'); await p.press('#puser', 'Tab'); await p.waitForFunction(() => /3 to 20/.test(document.querySelector('#puser-say').textContent));
+await p.fill('#pbio', 'Going to ICDC'); await p.press('#pbio', 'Tab'); await p.fill('#pschool', 'Central High'); await p.press('#pschool', 'Tab'); await p.click('[data-pref=grade][data-v="11"]'); await p.click('[data-pref=banner][data-v=purple]');
+const png = await p.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
+const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pphoto')]); await chooser.setFiles({ name: 'me.png', mimeType: 'image/png', buffer: png }); await p.waitForSelector('.who img.avatar'); await p.waitForTimeout(1500);
+await p.reload(); await p.waitForSelector('.who img.avatar'); await p.waitForFunction(h => document.querySelector('#puser').value === h, handle);
+assert.match(await p.innerText('.card'), /Going to ICDC[\s\S]*Central High · Grade 11/); assert.equal(await p.locator('.banner.purple').count(), 1); console.log('ok  username, photo, banner and details are saved');
+assert.equal(await p.locator('#gear svg').count(), 1); assert.equal(await p.locator('#find, #palette').count(), 0); console.log('ok  three icons, no search');
 await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(U + '#plan'); await p.waitForSelector('.incl');
 const total = () => p.innerText('.inplan b'), every = await total();
 await p.click('[data-group=District]'); const district = await total(); assert.notEqual(district, every);
