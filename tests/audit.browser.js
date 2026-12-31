@@ -36,7 +36,7 @@ await p.waitForFunction(() => /backup/i.test(document.querySelector('[data-file-
 const [download] = await Promise.all([p.waitForEvent('download'), p.click('#export')]);
 await restore.setInputFiles(await download.path());
 await p.waitForFunction(() => /Restored/.test(document.querySelector('[data-file-note]')?.textContent || ''));
-assert.deepEqual([...new Set(titles)], ['Glass Bound']); console.log('ok  the browser title is Glass Bound on every page');
+assert.deepEqual([...new Set(titles)], ['GetGlass']); console.log('ok  the browser title is GetGlass on every page');
 
 await p.goto(U + '#practice'); await p.waitForSelector('#mixer');
 assert.equal(await p.getAttribute('.chip[data-v=adaptive]', 'aria-pressed'), 'true'); assert.match(await p.innerText('.chip[data-v=adaptive]'), /12 due/); await shot('setup');
@@ -64,9 +64,9 @@ await p.click('[data-way=test]'); await p.waitForSelector('#maker'); assert.equa
 await press('mix', 'any'); await press('n', 25); await p.click('#tstart'); await p.waitForSelector('.clock'); assert.match(await p.innerText('.clock'), /^1[45]:/);
 await p.waitForTimeout(300); const t1 = await shown(); await p.keyboard.press('b'); assert.equal(await p.getAttribute('.choice.picked', 'data-k'), t1[1][1]); await shot('test');
 await p.click('#next'); assert.equal(await focused(), 'stem');
-await p.click('#quit'); await p.waitForSelector('#maker'); await p.waitForTimeout(7000); await p.click('[data-resume]'); await p.waitForSelector('.choice'); assert.equal(await p.title(), 'Glass Bound');
+await p.click('#quit'); await p.waitForSelector('#maker'); await p.waitForTimeout(7000); await p.click('[data-resume]'); await p.waitForSelector('.choice'); assert.equal(await p.title(), 'GetGlass');
 await p.click('#done'); assert.equal(await focused(), 'check'); await p.click('#hand'); await p.waitForSelector('#same');
-const text = await p.innerText('main'); assert.match(text, /24 left blank/); assert.match(text, /clock was stopped for [6-9] seconds/); assert.equal((text.match(/Left blank/g) || []).length, 24); assert.ok(!/undefined/.test(text)); assert.equal(await p.title(), 'Glass Bound'); await shot('results');
+const text = await p.innerText('main'); assert.match(text, /24 left blank/); assert.match(text, /clock was stopped for [6-9] seconds/); assert.equal((text.match(/Left blank/g) || []).length, 24); assert.ok(!/undefined/.test(text)); assert.equal(await p.title(), 'GetGlass'); await shot('results');
 await saved(); const t = (await docs()).find(d => d[0] === 'sessions' && d[2].marks)[2]; assert.equal(t.items.length, 1); assert.ok(t.blanks); console.log('ok  blanks are worked out, not saved as answers, and the result shows the time away');
 await p.goto(U + '#mistakes'); await p.waitForSelector('.slip'); assert.match(await p.innerText('main'), /You left it blank on a test/); await shot('mistakes');
 await p.goto(U + '#progress'); await p.waitForSelector('.sess'); assert.match(await p.innerText('.sess'), /of 25/);
