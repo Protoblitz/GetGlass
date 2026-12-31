@@ -2,6 +2,7 @@
 // and each person's page at #who/username. Also the owner's list of reported questions (#reports).
 // Nothing is shared until someone turns it on, and only signed-in people can see it.
 import { api } from './store.js';
+import { flame, tier } from './flair.js';
 
 export const whoCode = () => { const u = new URLSearchParams(location.search).get('u') || ''; return /^[a-z0-9_]{3,20}$/.test(u) ? u : ''; };
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
@@ -22,7 +23,7 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
       const mine = ++turn;
       try {
         const { list } = await api('GET', '/people?q=' + encodeURIComponent(find)); if (mine !== turn || !$('#plist')) return;
-        $('#plist').innerHTML = list.length ? list.map(p => `<li><a href="#who/${esc(p.username)}">${picture(p.card, p.username)}<span><b>${esc(p.card.name || p.username)}</b><small>@${esc(p.username)}${p.card.event ? ' · ' + esc(p.card.event) : ''}</small></span><em>${p.card.streak} day streak</em></a></li>`).join('')
+        $('#plist').innerHTML = list.length ? list.map(p => `<li><a href="#who/${esc(p.username)}">${picture(p.card, p.username)}<span><b>${esc(p.card.name || p.username)}</b><small>@${esc(p.username)}${p.card.event ? ' · ' + esc(p.card.event) : ''}</small></span><em>${flame(p.card.streak)}${p.card.streak}</em></a></li>`).join('')
           : `<li class="muted">${find ? 'Nobody matches that.' : 'Nobody is listed yet.'}</li>`;
       } catch (e) { if ($('#plist')) $('#plist').innerHTML = `<li class="muted">${esc(why(e))}</li>`; }
     };
@@ -44,9 +45,9 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
     try {
       const d = await api('GET', '/u?name=' + encodeURIComponent(want)); if (want !== name || !$('#who')) return;
       const c = d.card;
-      $('#who').innerHTML = `<div class="who">${picture(c, d.username, 'big')}<div><h1>${esc(c.name || d.username)}</h1><p class="muted">@${esc(d.username)}${c.event ? ' · ' + esc(c.event) : ''}</p></div></div>
+      $('#who').innerHTML = `<div class="who">${picture(c, d.username, 'big')}<div><h1>${esc(c.name || d.username)}</h1><p class="muted">@${esc(d.username)}${c.event ? ` <span class="pill event">${esc(c.event)}</span>` : ''}</p></div></div>
         ${c.bio ? `<p class="bio">${esc(c.bio)}</p>` : ''}
-        <ul class="stats"><li><b>${c.streak}</b><span>day streak</span></li><li><b>${c.answered.toLocaleString()}</b><span>answered</span></li></ul>
+        <div class="flamecard f-${tier(c.streak).key}">${flame(c.streak, 'huge')}<div><p class="name">${c.streak} day streak</p><p class="muted">${tier(c.streak).name}</p></div></div><ul class="stats"><li><b>${c.answered.toLocaleString()}</b><span>answered</span></li></ul>
         ${c.badges.length ? `<p class="chips">${c.badges.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</p>` : ''}
         ${d.you ? '<p><a class="btn" href="#data">Edit your profile</a></p>' : '<p><button class="btn primary" id="dare">Challenge</button></p>'}`;
       if ($('#dare')) $('#dare').onclick = () => challenge(d.username);

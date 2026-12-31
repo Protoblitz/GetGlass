@@ -21,6 +21,7 @@ import { makeGoal } from './goal.js';
 import { streak, dailyGoal } from './streak.js';
 import { makeProfile, applyLook, startPage } from './profile.js';
 import { makeBoard } from './board.js';
+import { flame, tier, burst } from './flair.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
@@ -418,7 +419,7 @@ addEventListener('popstate', () => drawer(false));
 // Works out today, saves finished days, and says when one is done.
 function note() {
   const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS), was = S.meta.glasses, doc = toSave(was, p);
-  if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); }
+  if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); burst(); }
   return { p };
 }
 addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); route(); });
@@ -503,7 +504,7 @@ function viewToday() {
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
         ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#data">Change goal</a></dd></div>` : ''}
-        ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd>${many(run.days, 'day')}</dd></div>` : ''}
+        ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd class="with">${flame(run.days)}${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>`;
   const today = `<div class="now"><h1>${title}</h1>${facts}
@@ -516,7 +517,7 @@ function viewToday() {
     glass: glass(level1, byToday ? "Fills with today's goal" : 'Fills as you learn questions'),
     sets: !pick && list ? `<h2>Pick up where you left off</h2><ul class="list">${list}</ul>` : '',
     ...homeCards(),
-    streak: S.meta.settings.showStreak === false ? '' : big('Streak', many(run.days, 'day'), `${run.today} of ${daily} answered today`),
+    streak: S.meta.settings.showStreak === false ? '' : `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${run.today} of ${daily} answered today.</p>`,
     countdown: COMPETITION.noDate || days <= 0 ? '' : big('Countdown', many(days, 'day'), `until ${COMPETITION.level}`),
     ...(S.meta.settings.graphs === false ? {} : graphs(h, exam)),
   };
@@ -1411,7 +1412,7 @@ const SOCIAL = makeSocial({ S, $, main, esc, toast, challenge: u => { CHALLENGE.
   const set = S.meta.settings, learned = homeStats(scored(), sessions()).learned, run = streak(sessions(), dailyGoal(set.daily), new Date(), !!set.freeze).days, answered = sessions().flatMap(s => s.items || []).filter(i => i.choice).length;
   return { name: set.nick || '', bio: set.bio || '', event: set.event || '', face: set.face || '', photo: set.photo || '', streak: run, answered, badges: [run >= 7 && '7 day streak', run >= 30 && '30 day streak', answered >= 100 && '100 answered', answered >= 1000 && '1,000 answered', learned >= 500 && '500 learned'].filter(Boolean) };
 } });
-const PROFILE = makeProfile({ api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
+const PROFILE = makeProfile({ tests: () => TESTS.scores().length, strengths: () => iaStats(scored(), sessions(), level()).rows.filter(r => r.firstN >= 5).map(r => ({ ia: r.ia, k: r.firstK, n: r.firstN })).sort((a, b) => b.k / b.n - a.k / a.n).slice(0, 3), api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ practice: ia => startSession({ mode: 'adaptive', n: 20, ia: [ia] }), topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(), S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
