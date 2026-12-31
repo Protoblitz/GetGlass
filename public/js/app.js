@@ -503,7 +503,7 @@ function viewToday() {
   const facts = `<dl class="props">
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
-        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#data">Change goal</a></dd></div>` : ''}
+        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#plan">Change goal</a></dd></div>` : ''}
         ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd class="with">${flame(run.days)}${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>`;
@@ -1421,7 +1421,10 @@ const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSes
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
-const PLANNER = makePlan({ questions, ratings: () => RATINGS, goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
+const PLANNER = makePlan({ extra: main => {
+  main.insertAdjacentHTML('beforeend', PROFILE.studyHTML());
+  PROFILE.bindStudy(focus => { const y = scrollY; PLANNER.view(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
+}, questions, ratings: () => RATINGS, goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
 globalThis.appStarted = true; // js/offline.js checks this
 // Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {
