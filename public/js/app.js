@@ -370,7 +370,9 @@ function note() {
 addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); route(); });
 
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const questions = () => [...S.questions.values()];
+// Keep retired snapshots for past sessions and notes, outside the current practice pool.
+const retiredQuestion = q => q.origin === 'included' && included.questions.size > 0 && !included.questions.has(q.id);
+const questions = () => [...S.questions.values()].filter(q => !retiredQuestion(q));
 const sessions = () => [...S.sessions.values()];
 // Scores leave out answers Claude wasn't sure of, and with the choice on Progress everything without an official key.
 const officialOnly = () => !!S.meta.settings.official;
@@ -888,7 +890,7 @@ function viewBank() {
       <select id="bdi" aria-label="Difficulty">${diffOptions(questions(), BANK.diff)}</select>
       ${levelsHere().length ? `<select id="bex" aria-label="Exam level">${levelOptions(BANK.exam)}</select>` : ''}
       <select id="bst" aria-label="Show">
-        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...([...S.questions.values()].some(retiredQuestion) ? [['retired', 'Retired questions']] : []), ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <select id="bso" aria-label="Sort by">${[['area', 'Sort by topic'], ...(S.sources.size ? [['repeat', 'Sort by most repeated']] : []), ['weak', 'Sort by weakest first'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div></details>
@@ -1000,9 +1002,10 @@ function groupedRows(list) {
 
 function filterBank() {
   const words = BANK.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const famSize = new Map(); for (const q of S.questions.values()) famSize.set(q.familyId, (famSize.get(q.familyId) || 0) + 1);
+  const pool = BANK.status === 'retired' ? [...S.questions.values()].filter(retiredQuestion) : questions();
+  const famSize = new Map(); for (const q of pool) famSize.set(q.familyId, (famSize.get(q.familyId) || 0) + 1);
   const repeats = repeated(questions());
-  const list = sortQuestions(questions().filter(q => {
+  const list = sortQuestions(pool.filter(q => {
     if (BANK.src && !(q.occurrences || []).some(o => o.sourceId === BANK.src)) return false;
     if (BANK.ia === '__none' ? q.ia : BANK.ia && q.ia !== BANK.ia) return false;
     if (!fits(q, { diff: BANK.diff, exam: BANK.exam }, RATINGS, repeats)) return false;
@@ -1160,7 +1163,7 @@ async function restoreFile(file) {
 }
 
 async function restoreBackup(d) {
-  const had = S.questions.size; let n = 0;
+  const had = questions().length; let n = 0;
   for (const [coll, map] of [['questions', S.questions], ['sessions', S.sessions], ['sources', S.sources]]) {
     const list = (Array.isArray(d[coll]) ? d[coll] : []).filter(x => x && typeof x.id === 'string' && x.id && (coll !== 'sessions' || soundSession(x)) && (coll !== 'questions' || typeof x.stem === 'string' && Array.isArray(x.choices) && keepQuestion(x)) && (coll !== 'sources' || !RETIRED.has(x.id)));
     if (coll === 'questions') applyTopicHints(list, TOPICS);
@@ -1171,7 +1174,7 @@ async function restoreBackup(d) {
   for (const m of d.meta || []) if (m && m.id) { S.meta[m.id] = m.id === 'glasses' ? joinGlasses(S.meta.glasses, m) : m; await saveMeta(S.meta[m.id]); }
   const err = await S.store.settle((k, t) => fileNote(`Saving to your account: ${k} of ${t}. Keep this tab open.`));
   fileNote(err ? `Restored ${n} items on this device, but not saved to your account yet: ${err.message} Keep this tab open.`
-    : `Restored. ${many(S.questions.size - had, 'question')} added, so you now have ${many(S.questions.size, 'question')}.`);
+    : `Restored. ${many(questions().length - had, 'question')} added, so you now have ${many(questions().length, 'question')}.`);
 }
 
 // ---------------------------------------------------------------------------
