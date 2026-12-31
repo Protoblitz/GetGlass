@@ -135,6 +135,7 @@ export function makePlan(app) {
       ${c && !over ? '<p class="stop"><button class="link" id="stopplan">Stop this plan</button></p>' : ''}
     </div></section>`;
     bind(days, p);
+    app.extra?.(main);
   }
   function bind(days, p) {
     if ($('#today')) $('#today').onclick = app.start;

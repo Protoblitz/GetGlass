@@ -23,13 +23,14 @@ export function bestStreak(sessions, goal) {
   for (const d of [...per.keys()].filter(d => per.get(d) >= goal).sort()) { const next = last && new Date(last + 'T12:00'); next?.setDate(next.getDate() + 1); run = next && localISO(next) === d ? run + 1 : 1; last = d; best = Math.max(best, run); }
   return best;
 }
-// The last `weeks` weeks, a column a week from Sunday, darker the more was answered.
+// The last `weeks` weeks, a column a week from Sunday, shaded in quarters of the busiest day (or of the goal, if that is more).
 export function activity(sessions, goal, weeks = 16, now = new Date()) {
   const per = new Map(); for (const s of sessions) for (const i of s.items || []) if (i.choice && i.at) { const d = localISO(new Date(i.at)); per.set(d, (per.get(d) || 0) + 1); }
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12); day.setDate(day.getDate() - day.getDay() - 7 * (weeks - 1));
   const out = [];
-  for (; day <= now || localISO(day) === localISO(now); day.setDate(day.getDate() + 1)) { const n = per.get(localISO(day)) || 0; out.push({ day: localISO(day), n, heat: !n ? 0 : n < goal / 2 ? 1 : n < goal ? 2 : n < goal * 2 ? 3 : 4 }); }
-  return out;
+  for (; day <= now || localISO(day) === localISO(now); day.setDate(day.getDate() + 1)) out.push({ day: localISO(day), n: per.get(localISO(day)) || 0 });
+  const top = Math.max(goal, ...out.map(d => d.n));
+  return out.map(d => ({ ...d, heat: Math.ceil(d.n / top * 4) }));
 }
 export function burst() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.dataset.calm) return;

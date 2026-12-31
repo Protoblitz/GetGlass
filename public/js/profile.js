@@ -7,7 +7,7 @@ import { ics, offer } from './reminder.js';
 
 export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
 export const GLASS = [['', 'Match accent'], ['gold', 'Gold'], ['green', 'Green'], ['purple', 'Purple'], ['pink', 'Pink']];
-export const ACCENTS = [['', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink']];
+export const ACCENTS = [['red', 'Red'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['green', 'Green'], ['', 'Blue'], ['indigo', 'Indigo'], ['purple', 'Violet'], ['pink', 'Pink'], ['teal', 'Teal'], ['cyan', 'Cyan'], ['brown', 'Brown'], ['gray', 'Graphite']];
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
 const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
 const GOALS = [5, 10, 20, 40];
@@ -59,9 +59,48 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
         ${t.next ? `<div class="meter" role="progressbar" aria-label="Toward ${t.next.name}" aria-valuemin="0" aria-valuemax="${t.next.days}" aria-valuenow="${now}"><i style="width:${now / t.next.days * 100}%"></i></div><p class="muted small">${t.next.days - now} more for ${t.next.name}</p>` : '<p class="muted small">The top flame. Keep it lit.</p>'}</div></div>
       <h2>Achievements <span class="muted small">${got.filter(a => a.done).length} of ${got.length}</span></h2>
       <ul class="badges">${got.map(a => `<li class="${a.done ? 'got' : ''}"><span aria-hidden="true">${a.icon}</span><b>${a.name}</b><small>${a.done ? 'Earned' : `${a.have.toLocaleString()} of ${a.need.toLocaleString()}`}</small></li>`).join('')}</ul>
-      <h2>Study days</h2><div class="heat" role="img" aria-label="Answers each day for the last 16 weeks">${activity(sessions(), goalN).map(d => `<i class="h${d.heat}" title="${d.day}: ${d.n} answered"></i>`).join('')}</div>
+      ${chart(goalN)}
       ${top.length ? `<h2>Strongest topics</h2><ul class="tp">${top.map(r => `<li><div><b>${esc(r.ia)}</b><i class="bar"><i style="width:${r.k / r.n * 100}%"></i></i><span>${r.k} of ${r.n}</span></div></li>`).join('')}</ul>` : ''}`;
   }
+  // The settings about studying sit on the Plan page.
+  const studyHTML = () => `<section class="band" id="study"><div class="wrap narrow">
+      <h2>Study settings</h2>
+      <p class="lbl">Questions a day</p>
+      ${seg('daily', GOALS.map(n => [n, n]), 'Daily goal', dailyGoal(set().daily))}
+      <label class="lbl">Or your own number <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(set().daily)}"></label>
+      <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
+      ${onOff('freeze', 'Streak freeze', 'One missed day a week keeps your streak', !!set().freeze)}
+      ${onOff('later', 'Explanations at the end', 'Practice moves straight to the next question', !!set().later)}
+      <p class="lbl">Questions in a new set</p>${seg('setLen', [['', 'Last used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
+      <label class="lbl">Daily reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
+      <p class="row"><button type="button" class="btn small" id="ics">Add to my calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
+      <p class="muted small">Opens in your calendar app, which does the reminding.</p>
+    </div></section>`;
+  const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
+  const prefs = (root, again) => {
+    document.querySelectorAll(`${root} [data-pref]`).forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' || pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
+    document.querySelectorAll(`${root} [data-switch]`).forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
+  };
+  function bindStudy(again) {
+    prefs('#study', again);
+    $('#pdaily').onchange = e => { save('daily', dailyGoal(e.target.value)); again('#pdaily'); };
+    $('#remind').onchange = e => save('remind', e.target.value);
+    $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    if ($('#install')) $('#install').onclick = () => offer.prompt();
+  }
+
+  function chart(goalN) {
+    const days = activity(sessions(), goalN, 53), weeks = Math.ceil(days.length / 7), month = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short' });
+    // A month is named over the first week that starts in it, unless the next name would run into it.
+    const marks = days.filter((d, i) => i % 7 === 0).map((d, i) => ({ i, name: month(d.day) })).filter((m, i, all) => !i || m.name !== all[i - 1].name).filter((m, i, all) => !all[i + 1] || all[i + 1].i - m.i > 2);
+    return `<h2>Study days <span class="muted small">${days.reduce((t, d) => t + d.n, 0).toLocaleString()} answers in the last year</span></h2>
+      <div class="graph"><div class="gscroll" tabindex="0" role="img" aria-label="Answers each day for the last year, darker or brighter for more"><div class="gbody">
+        <div class="months" style="grid-template-columns:repeat(${weeks},11px)">${marks.map(m => `<span style="grid-column:${m.i + 1}">${m.name}</span>`).join('')}</div>
+        <div class="dows" aria-hidden="true"><span style="grid-row:2">Mon</span><span style="grid-row:4">Wed</span><span style="grid-row:6">Fri</span></div>
+        <div class="heat">${days.map(d => `<i class="h${d.heat}" title="${d.n} answered on ${d.day}"></i>`).join('')}</div>
+      </div></div><p class="scale muted small">Less ${[0, 1, 2, 3, 4].map(n => `<i class="h${n}"></i>`).join('')} More</p></div>`;
+  }
+
   const html = () => `
     <div class="card">
       <div class="who">
@@ -74,7 +113,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     </div>
     <ul class="stats">${stats().map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>
     ${showcase()}
-    <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['study', 'Study goals'], ['look', 'Appearance'], ['account', 'Account and data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
+    <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['look', 'Appearance'], ['account', 'Account and data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
     <div class="panel" id="sec-about">
       <h2>Profile</h2>
       ${field('pname', 'Name', set().nick || '', 'maxlength="40" autocomplete="name"')}
@@ -93,20 +132,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       <p class="lbl">Grade</p>
       ${seg('grade', GRADES.map(g => [g, g || 'Not set']), 'Grade')}
       <p class="muted small">Your event doesn't change which questions you get.</p>
-    </div>
-    <div class="panel" id="sec-study">
-      <h2>Study goals</h2>
-      <p class="lbl">Questions a day</p>
-      ${seg('daily', GOALS.map(n => [n, n]), 'Daily goal', dailyGoal(set().daily))}
-      <label class="lbl">Or your own number <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(set().daily)}"></label>
-      <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
-      ${goal.pick()}
-      ${onOff('freeze', 'Streak freeze', 'One missed day a week keeps your streak', !!set().freeze)}
-      ${onOff('later', 'Explanations at the end', 'Practice moves straight to the next question', !!set().later)}
-      <p class="lbl">Questions in a new set</p>${seg('setLen', [['', 'Last used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
-      <label class="lbl">Daily reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
-      <p class="row"><button type="button" class="btn small" id="ics">Add to my calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
-      <p class="muted small">Opens in your calendar app, which does the reminding.</p>
     </div>
     <div class="panel" id="sec-look">
       <h2>Appearance</h2>
@@ -129,7 +154,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
 
   // `again` redraws the page, keeping the place and the focus.
   function bind(again) {
-    const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
     const clean = e => e.target.value = e.target.value.replace(/\s+/g, ' ').trim();
     $('#pname').onchange = e => { save('nick', clean(e)); again('#pname'); };
     $('#pevent').onchange = e => { save('event', clean(e)); again('#pevent'); };
@@ -148,14 +172,9 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       pick.click();
     };
     if ($('#nophoto')) $('#nophoto').onclick = () => { save('photo', ''); again('#pphoto'); };
-    $('#pdaily').onchange = e => { save('daily', dailyGoal(e.target.value)); again('#pdaily'); };
-    document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' || pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
-    document.querySelectorAll('[data-switch]').forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
+    prefs('#main', again);
+    const g = $('.gscroll'); if (g) g.scrollLeft = g.scrollWidth;
     document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const to = $('#sec-' + b.dataset.jump), h = to.querySelector('h2'); to.scrollIntoView({ block: 'start', behavior: set().calm || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); h.tabIndex = -1; h.focus({ preventScroll: true }); });
-    goal.bind(focus => { again(focus); toast('Saved.'); });
-    $('#remind').onchange = e => save('remind', e.target.value);
-    $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-    if ($('#install')) $('#install').onclick = () => offer.prompt();
   }
-  return { html, bind };
+  return { html, bind, studyHTML, bindStudy };
 }
