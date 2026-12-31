@@ -6,7 +6,7 @@ import pg from 'pg';
 const skip = !configureTestDatabase() && 'run with sh scripts/testdb.sh npm test';
 process.env.ADMIN_EMAIL = 'Owner@Example.com'; process.env.GOOGLE_CLIENT_ID = 'test-client'; process.env.QUOTA_BYTES = '360000'; process.env.JOIN_PER_DAY = '10';
 const { server } = await import('../scripts/dev.js');
-const { useKeysForTests } = await import('../server/auth.js');
+const { useKeysForTests, sha256 } = await import('../server/auth.js');
 const { generateKeyPair, SignJWT } = await import('jose');
 const real = await generateKeyPair('RS256'), fake = await generateKeyPair('RS256');
 useKeysForTests(real.publicKey);
@@ -24,10 +24,10 @@ const client = (ip = '10.0.0.1') => {
   };
 };
 // Signs in the way Google's button does, with any part of the token changed.
-const google = async (who, email, { claims = {}, key = real.privateKey, exp = '5m' } = {}) => {
+const google = async (who, email, { claims = {}, remember = false, key = real.privateKey, exp = '5m' } = {}) => {
   const { nonce } = await who('GET', '/signin');
-  const credential = await new SignJWT({ email, email_verified: true, nonce, ...claims }).setProtectedHeader({ alg: 'RS256' }).setIssuer(claims.iss || 'https://accounts.google.com').setAudience(claims.aud || 'test-client').setIssuedAt().setExpirationTime(exp).sign(key);
-  return { credential, ...(await who('POST', '/login', { credential })) };
+  const credential = await new SignJWT({ sub: email.toLowerCase().replace(/^([^@]+)@gmail[.]com$/, (_, name) => name.split('+')[0].replaceAll('.', '') + '@gmail.com'), email, email_verified: true, nonce, ...claims }).setProtectedHeader({ alg: 'RS256' }).setIssuer(claims.iss || 'https://accounts.google.com').setAudience(claims.aud || 'test-client').setIssuedAt().setExpirationTime(exp).sign(key);
+  return { credential, ...(await who('POST', '/login', { credential, remember })) };
 };
 const owner = client(), amy = client('10.0.0.2'), ben = client('10.0.0.3');
 before(async () => {
@@ -53,10 +53,51 @@ test('Google sign-in: anyone can join, only the owner is an admin, and Gmail spe
   assert.equal((await owner('GET', '/members')).members.length, 4);
 });
 
+test('a changed address follows the Google ID and a recycled address stays separate', { skip }, async () => {
+  const second = client('10.0.0.15');
+  const changed = await google(second, 'changed@example.com', { claims: { sub: 'amy@example.com' } });
+  assert.equal(changed.me.email, 'amy@example.com');
+  assert.equal((await google(client(), 'amy@example.com', { claims: { sub: 'different-person' } })).status, 403);
+  assert.equal((await google(client(), 'owner@example.com', { claims: { sub: 'another-owner' } })).status, 403);
+  assert.equal((await google(client(), 'jdoe@gmail.com', { claims: { sub: 'new-user' } })).status, 403);
+});
+
+test('an old school account needs its existing login, including during the first link', { skip }, async () => {
+  const pool = getPool();
+  const email = 'ben@example.com';
+  await pool.query('update members set google_sub = null where email = $1', [email]);
+  await pool.query('update logins set remembered = null, idle_until = null where email = $1', [email]);
+  assert.equal((await ben('GET', '/me')).legacy, true);
+  const unrelated = client('10.0.0.19');
+  assert.equal((await google(unrelated, email, { claims: { sub: 'replacement' } })).status, 403);
+  assert.equal((await google(ben, email)).status, 200);
+  assert.equal((await ben('GET', '/me')).legacy, false);
+  assert.equal((await google(unrelated, email, { claims: { sub: 'replacement' } })).status, 403);
+  assert.equal((await pool.query('select count(*)::int as n from logins where email = $1', [email])).rows[0].n, 1);
+});
+
+test('shared logins expire after inactivity and delayed logout leaves a newer login alone', { skip }, async () => {
+  const other = client('10.0.0.16');
+  const first = await google(other, 'amy@example.com');
+  assert.doesNotMatch(first.set.split('\n')[0], /Max-Age|Expires/i);
+  assert.equal(first.remember, false);
+  assert.equal((await other('POST', '/activity', { session: first.session })).status, 200);
+  await getPool().query("update logins set idle_until = now() - interval '1 second' where token_hash = $1", [sha256(first.set.split(';')[0].split('=')[1])]);
+  assert.equal((await other('GET', '/me')).me, null);
+  assert.equal((await other('POST', '/activity', { session: first.session })).status, 401);
+  const next = await google(other, 'amy@example.com', { remember: true });
+  assert.match(next.set, /Max-Age=7776000/);
+  assert.equal(next.remember, true);
+  await other('POST', '/logout', { session: first.session });
+  assert.equal((await other('GET', '/me')).session, next.session);
+  await other('POST', '/logout', { session: next.session });
+  assert.equal((await other('GET', '/me')).me, null);
+});
+
 test('forged, stale, borrowed or unverified Google answers are refused', { skip }, async () => {
   const E = 'owner@example.com', bad = async o => assert.equal((await google(client('10.0.0.9'), E, o)).status, 401, JSON.stringify(o.claims || {}));
   await bad({ key: fake.privateKey }); await bad({ exp: '-1m' });
-  for (const claims of [{ aud: 'another-site' }, { iss: 'https://evil.example' }, { email_verified: false }, { nonce: 'someone-else' }]) await bad({ claims });
+  for (const claims of [{ sub: null }, { sub: '' }, { sub: 17 }, { aud: 'another-site' }, { iss: 'https://evil.example' }, { email_verified: false }, { nonce: 'someone-else' }]) await bad({ claims });
   const { credential } = await google(client('10.0.0.9'), E);
   const thief = client('10.0.0.9'); await thief('GET', '/signin');
   assert.equal((await thief('POST', '/login', { credential })).status, 401);

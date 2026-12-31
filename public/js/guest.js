@@ -32,6 +32,7 @@ export async function moveGuest(store) {
       did = isNew || done ? 'moved' : 'kept';
     }
   } finally { from.close(); }
+  if (did === 'moved' && await store.settle()) return null; // Keep the only saved copy if sync failed.
   if (did === 'moved') await forgetDevice(GUEST.email); // only once every answer is written to the account's own copy
   setGuest(false);
   return did;

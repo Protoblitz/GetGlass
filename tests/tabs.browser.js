@@ -9,7 +9,11 @@ const U = localSite(), OUT = process.env.OUT, me = `tabs${Date.now()}@example.co
 const b = await chromium.launch();
 const signIn = p => p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) });
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
 }, me);
 const watch = p => { p.setDefaultTimeout(8000); p.posts = 0; p.on('pageerror', e => errors.push(e.stack)); p.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/docs')) p.posts++; }); return p; };
 const device = async () => { const c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = watch(await c.newPage()); await p.goto(U); await signIn(p); return [c, p]; };

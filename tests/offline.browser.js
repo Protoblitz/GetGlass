@@ -35,7 +35,12 @@ const edit = (d, f, a, b) => { const p = join(d, 'public', f), s = readFileSync(
 const signIn = page => page.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json();
   const credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) });
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
+  const r = loginResponse;
   if (!r.ok) throw new Error(await r.text());
 }, me);
 const server = page => page.evaluate(async () => { const r = await (await fetch('/api/docs?since=0', { headers: { 'X-Study-Account': encodeURIComponent(JSON.parse(localStorage.getItem('study-me')).email) } })).json(); return r.docs; });

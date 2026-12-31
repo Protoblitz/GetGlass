@@ -10,8 +10,7 @@ export const linkCode = () => { const c = new URLSearchParams(location.search).g
 export function makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline }) {
   const BY = new Map(OWN.map(q => [q.id, q])), top = () => scrollTo(0, 0);
   let R = null, code = ''; // R: the round being played { code, by, ids, i, answers }
-  const keep = () => { try { R ? sessionStorage.setItem(KEY, JSON.stringify(R)) : sessionStorage.removeItem(KEY); } catch (e) { /* private window */ } };
-  try { R = JSON.parse(sessionStorage.getItem(KEY)) || null; } catch (e) { /* nothing kept */ }
+  const keep = () => { try { if (!S.me?.remember) return; R ? sessionStorage.setItem(KEY, JSON.stringify(R)) : sessionStorage.removeItem(KEY); } catch (e) { /* private window */ } };
   const page = html => { main.innerHTML = `<section class="band"><div class="wrap narrow">${html}</div></section>`; };
   const here = () => location.hash === '#challenge';
   const link = c => `${location.origin}/?c=${c}`;
@@ -27,6 +26,10 @@ export function makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, 
   const failed = e => { if (here()) page(`<h1>Challenge a friend</h1><p class="note bad">${esc(e.status === 0 ? 'Challenges need internet.' : e.message)}</p><p class="row"><button class="btn" id="again">Try again</button><a class="btn" href="#test">Back</a></p>`); if ($('#again')) $('#again').onclick = () => open(e.status === 404 ? '' : code); };
 
   async function view() {
+    // The account is assigned after the challenge module is created.
+    if (!R && S.me.remember) {
+      try { R = JSON.parse(sessionStorage.getItem(KEY)) || null; } catch { /* no previous round */ }
+    }
     if (R && (!code || code === R.code)) return play();
     page('<p class="muted">Loading…</p>'); const want = code;
     try { const d = await api('GET', want ? '/challenge?c=' + want : '/challenges'); if (here() && want === code) want ? board(d) : list(d.list); } catch (e) { failed(e); }
