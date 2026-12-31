@@ -1,5 +1,5 @@
-// The whole API. Every route except signing in needs a login, and study data is always
-// read and written under the signed-in person's own email.
+// The API handles sign-in, study sync, chapter activity and role-play grading.
+// Study records belong to the signed-in account, even if a different account is open in an old tab.
 import { readBank } from './bank.js';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
