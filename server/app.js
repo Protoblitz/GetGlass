@@ -5,6 +5,8 @@ import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
 import { sha256, newToken, googleIdentity, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS, IDLE_SECONDS } from './auth.js';
 import { OWN } from '../public/js/samples.js';
+import { aiOn, grade, questions, read, write } from './roleplay.js';
+import { LEVELS, MAX_TEXT, cleanScenario } from '../public/js/roleplay-model.js';
 
 const COLLS = new Set(['questions', 'sessions', 'sources', 'meta']);
 const MAX_BODY = 4_000_000;       // Vercel refuses bodies over 4.5 MB
@@ -77,7 +79,38 @@ const publicMe = m => ({ email: m.email, admin: m.is_admin });
 const device = me => ({ legacy: me.remembered === null, remember: me.remembered === true, session: sha256(me.token_hash) });
 
 const GONE = 'This challenge isn\'t there any more. Ask your friend for a new one.';
-const nickname = v => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 20).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
+const nickname = (v, max = 20) => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
+
+// ---- Chapters. Only the advisor sees people, and only the summary each person's own site sends: never answers, never emails. ----
+const CHAPTER_MAX = 250, NO_CHAPTER = 'That chapter link doesn\'t work any more. Ask your advisor for a new one.';
+const count = (v, max = 1e6) => Math.max(0, Math.min(max, Math.round(Number(v)) || 0));
+const cleanStats = s => ({
+  level: LEVELS.includes(s?.level) ? s.level : 'Association', answered: count(s?.answered), week: count(s?.week), first: count(s?.first), right: Math.min(count(s?.right), count(s?.first)),
+  exams: count(s?.exams, 9999), best: s?.best == null ? null : count(s.best, 100), roleplays: count(s?.roleplays, 9999), last: count(s?.last, 1e14),
+  topics: (Array.isArray(s?.topics) ? s.topics : []).slice(0, 30).filter(t => Array.isArray(t) && typeof t[0] === 'string').map(t => [t[0].slice(0, 60).toWellFormed(), Math.min(count(t[1]), count(t[2])), count(t[2])]),
+});
+const owned = async me => (await query('select * from chapters where email = $1', [me.email])).rows[0];
+const mustOwn = async me => { const c = await owned(me); if (!c) throw new Http(404, 'You don\'t have a chapter.'); return c; };
+async function chapterOf(me) {
+  const c = await owned(me);
+  if (c) {
+    const { rows } = await query('select x.id, x.name, x.ok, x.stats, x.at from chapter_members x join members m using (email) where x.chapter = $1 and m.active order by lower(x.name), x.id', [c.id]);
+    return { role: 'advisor', name: c.name, advisor: c.advisor, code: c.code, people: rows.filter(r => r.ok).map(r => ({ id: r.id, name: r.name, stats: r.stats })), waiting: rows.filter(r => !r.ok).map(r => ({ id: r.id, name: r.name, at: r.at })) };
+  }
+  const { rows: [x] } = await query(`select x.ok, x.name as mine, c.name, c.advisor, (select count(*)::int from chapter_members y where y.chapter = c.id and y.ok) as size,
+    (select coalesce(sum((y.stats->>'week')::int), 0)::int from chapter_members y where y.chapter = c.id and y.ok) as week from chapter_members x join chapters c on c.id = x.chapter where x.email = $1`, [me.email]);
+  return x ? { role: x.ok ? 'member' : 'waiting', name: x.name, advisor: x.advisor, mine: x.mine, ...(x.ok && { size: x.size, week: x.week }) } : { role: null };
+}
+
+// ---- AI for roleplays. It costs money, so each person and the whole site have a daily limit. ----
+const AI_PER_DAY = Number(process.env.AI_PER_DAY) || 10, AI_SITE_PER_DAY = Number(process.env.AI_SITE_PER_DAY) || 300;
+async function ai(me, kind, run) {
+  if (!aiOn()) throw new Http(503, 'AI isn\'t set up on this site yet.');
+  if (!me.is_admin) await limit(`ai ${kind}:${me.email}`, AI_PER_DAY, 1440, `You've used all ${AI_PER_DAY} for today. More tomorrow.`);
+  await limit('ai site', AI_SITE_PER_DAY, 1440, 'The site has used its AI for today. More tomorrow.');
+  try { return await run(); } catch (e) { console.error(e.message); throw new Http(502, 'The AI didn\'t answer properly. Try again in a minute.'); }
+}
+const typed = v => String(v ?? '').slice(0, MAX_TEXT).toWellFormed();
 // Other people's scores show only once you have played, and their emails never do.
 async function board(code, me) {
   const { rows: [c] } = await query('select * from challenges where code = $1', [String(code || '')]); if (!c) throw new Http(404, GONE);
@@ -248,6 +281,66 @@ const routes = {
     return board(code, me);
   } },
 
+  'GET /chapter': { async run({ me }) { return chapterOf(me); } },
+  // What a link leads to, shown before anyone joins.
+  'GET /chapter/look': { async run({ url, me }) {
+    await limit('look:' + me.email, 60, 60);
+    const { rows: [c] } = await query('select name, advisor from chapters where code = $1', [String(url.searchParams.get('j') || '')]); if (!c) throw new Http(404, NO_CHAPTER);
+    return { name: c.name, advisor: c.advisor };
+  } },
+  'POST /chapter': { async run({ body, me }) {
+    const name = nickname(body.name, 60), advisor = nickname(body.advisor, 40);
+    await limit('chapter:' + me.email, 10, 1440, 'That\'s a lot of chapters for one day. Try again tomorrow.');
+    if ((await chapterOf(me)).role) throw new Http(409, 'You\'re already in a chapter. Leave it first.');
+    await query('insert into chapters (code, email, name, advisor) values ($1, $2, $3, $4) on conflict do nothing', [newToken().slice(0, 12), me.email, name, advisor]);
+    return chapterOf(me);
+  } },
+  'POST /chapter/join': { async run({ body, me }) {
+    const name = nickname(body.name, 40);
+    await limit('join:' + me.email, 20, 1440);
+    const { rows: [c] } = await query('select id, (select count(*)::int from chapter_members x where x.chapter = c.id) as n from chapters c where code = $1', [String(body.code || '')]);
+    if (!c) throw new Http(404, NO_CHAPTER); if (c.n >= CHAPTER_MAX) throw new Http(403, 'This chapter is full.');
+    if (await owned(me)) throw new Http(409, 'You run a chapter. Delete it before joining another.');
+    const { rowCount } = await query('insert into chapter_members (chapter, email, name) values ($1, $2, $3) on conflict (email) do nothing', [c.id, me.email, name]);
+    if (!rowCount) throw new Http(409, 'You\'re already in a chapter. Leave it first.');
+    return chapterOf(me);
+  } },
+  'POST /chapter/leave': { async run({ me }) { await query('delete from chapter_members where email = $1', [me.email]); return { role: null }; } },
+  // The advisor's side. Each finds the chapter by who is asking, so nobody can reach into another one.
+  'POST /chapter/allow': { async run({ body, me }) { const c = await mustOwn(me); await query('update chapter_members set ok = true where chapter = $1 and id = $2', [c.id, count(body.id, 1e15)]); return chapterOf(me); } },
+  'POST /chapter/remove': { async run({ body, me }) { const c = await mustOwn(me); await query('delete from chapter_members where chapter = $1 and id = $2', [c.id, count(body.id, 1e15)]); return chapterOf(me); } },
+  'POST /chapter/link': { async run({ me }) { const c = await mustOwn(me); await query('update chapters set code = $2 where id = $1', [c.id, newToken().slice(0, 12)]); return chapterOf(me); } },
+  'POST /chapter/delete': { async run({ me }) { const c = await mustOwn(me); await query('delete from chapters where id = $1', [c.id]); return { role: null }; } },
+  // A member's own summary. Nothing is kept until the advisor has let them in.
+  'POST /chapter/stats': { async run({ body, me }) {
+    await limit('stats:' + me.email, 120, 60);
+    const { rowCount } = await query('update chapter_members set stats = $2, stats_at = now() where email = $1 and ok', [me.email, cleanStats(body.stats)]);
+    return { ok: !!rowCount };
+  } },
+
+  'GET /roleplay': { async run() { return { ai: aiOn(), perDay: AI_PER_DAY }; } },
+  'POST /roleplay/questions': { async run({ body, me }) {
+    const sc = cleanScenario(body.scenario); if (!sc) throw new Http(400, 'That roleplay could not be read.');
+    return { questions: await ai(me, 'questions', () => questions(sc)) };
+  } },
+  // Where to book a tutor, such as a Cal.com page. Set TUTORING_URL to turn it on.
+  'GET /tutoring': { async run() { const u = process.env.TUTORING_URL || ''; return { url: /^https:\/\/[^\s"'<>]+$/.test(u) ? u : null }; } },
+  'POST /roleplay/grade': { async run({ body, me }) {
+    const sc = cleanScenario(body.scenario); if (!sc) throw new Http(400, 'That roleplay could not be read.');
+    const answer = typed(body.answer); if (answer.trim().length < 40) throw new Http(400, 'Write a little more first, so there is something to score.');
+    return ai(me, 'grade', () => grade(sc, { answer, notes: typed(body.notes), replies: sc.questions.map((_, i) => typed(body.replies?.[i]).slice(0, 2000)) }));
+  } },
+  'POST /roleplay/new': { async run({ body, me }) {
+    const level = LEVELS.includes(body.level) ? body.level : 'Association';
+    return { scenario: await ai(me, 'new', () => write({ level, event: typed(body.event).slice(0, 80), about: typed(body.about).slice(0, 200) })) };
+  } },
+  'POST /roleplay/read': { async run({ body, me }) {
+    const pdf = String(body.pdf || ''), level = LEVELS.includes(body.level) ? body.level : 'Association';
+    if (!/^JVBERi[A-Za-z0-9+/]+=*$/.test(pdf)) throw new Http(400, 'Pick a PDF file.');
+    const scenario = await ai(me, 'read', () => read({ level, pdf })); if (!scenario) throw new Http(422, 'No roleplay was found in that PDF. You can paste it in instead.');
+    return { scenario };
+  } },
+
   // Removes everything the site has about you, at once and for good. Signing in again later starts an empty account.
   'POST /me/delete': { async run({ res, body, me }) {
     if (me.is_admin) throw new Http(400, 'You run this site, so your account can\'t be deleted here.');
@@ -297,7 +390,7 @@ const routes = {
     await tx(async c => {
       await c.query('update members set active = false, relink_until = null where email = $1', [email]);
       await c.query('delete from logins where email = $1', [email]);
-      for (const t of ['docs', 'plays', 'challenges']) await c.query(`delete from ${t} where email = $1`, [email]);
+      for (const t of ['docs', 'plays', 'challenges', 'chapter_members', 'chapters']) await c.query(`delete from ${t} where email = $1`, [email]);
     });
     return { ok: true };
   } },

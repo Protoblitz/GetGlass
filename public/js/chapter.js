@@ -1,0 +1,87 @@
+// Chapters (#chapter): an advisor makes one and shares its link, students ask to join, and the advisor lets them in. The advisor then sees a
+// summary of each person's practice. It is worked out in the student's own browser and sent by send(); answers and emails never are.
+import { api } from './store.js';
+import { COMPETITION, historyHere } from './model.js';
+
+const WEEK = 7 * 864e5;
+export const joinCode = () => { const c = new URLSearchParams(location.search).get('j') || ''; return /^[A-Za-z0-9_-]{12}$/.test(c) ? c : ''; };
+// Topics the whole chapter misses most: [{ ia, right, n, people }], for topics with enough answers to mean something.
+export function weakest(people, least = 10) {
+  const t = new Map(); for (const p of people) for (const [ia, right, n] of p.stats?.topics || []) if (n) { const x = t.get(ia) || { ia, right: 0, n: 0, people: 0 }; x.right += right; x.n += n; x.people++; t.set(ia, x); }
+  return [...t.values()].filter(x => x.n >= least).sort((a, b) => a.right / a.n - b.right / b.n);
+}
+
+export function makeChapter(app) {
+  const { S, $, main, esc, many, toast, confirmInline, editMeta } = app;
+  let code = '', open = null, sort = 'name', sent = '', sentAt = 0;
+  const here = () => location.hash === '#chapter', page = (html, wide) => { main.innerHTML = `<section class="band"><div class="wrap${wide ? '' : ' narrow'}">${html}</div></section>`; };
+  const mark = d => { const on = d.role === 'member'; if (!!S.meta.settings.chapter !== on) { S.meta.settings.chapter = on; editMeta('settings', { chapter: on }); if (on) send(true); } return d; };
+  const pct = (k, n) => n ? Math.round(k / n * 100) + '%' : '-', ago = t => { if (!t) return 'Not yet'; const d = Math.floor((Date.now() - t) / 864e5); return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : `${d} days ago`; };
+  const act = async (path, body, say) => { try { const d = mark(await api('POST', path, body || {})); if (say) toast(say); if (here()) draw(d); } catch (e) { toast(e.status === 0 ? 'Chapters need internet.' : e.message, true); } };
+
+  function stats() {
+    const st = app.stats(), tests = app.tests(), byId = new Map(app.scored().map(q => [q.id, q])), all = historyHere(app.sessions(), byId).filter(a => !a.blank), first = st.attempts.filter(a => a.firstForFamily);
+    return { level: COMPETITION.level, answered: all.length, week: all.filter(a => a.at > Date.now() - WEEK).length, first: first.length, right: first.filter(a => a.correct).length, exams: tests.length, best: tests.length ? Math.max(...tests.map(t => t.pct)) : null,
+      roleplays: Object.values(S.meta).filter(m => m?.kind === 'roleplay').length, last: Math.max(0, ...all.map(a => a.at)), topics: st.rows.filter(r => r.firstN).map(r => [r.ia, r.firstK, r.firstN]) };
+  }
+  // Quiet, and at most every two minutes. Whatever is missed goes out next time.
+  async function send(now) {
+    if (!S.meta.settings?.chapter || S.me.guest || S.me.away || !now && Date.now() - sentAt < 120e3) return;
+    const s = stats(), key = JSON.stringify(s); if (key === sent) return; sentAt = Date.now();
+    try { await api('POST', '/chapter/stats', { stats: s }); sent = key; } catch (e) { /* offline */ }
+  }
+
+  async function view() {
+    page('<p class="muted">Loading…</p>');
+    try {
+      const d = mark(await api('GET', '/chapter')); if (!here()) return;
+      if (code && !d.role) { const c = code, look = await api('GET', '/chapter/look?j=' + c); if (here()) join(look, c); return; }
+      if (code) { code = ''; toast("You're already in a chapter."); } draw(d);
+    } catch (e) { if (!here()) return; const was = code; if (e.status === 404) code = ''; page(`<h1>Chapter</h1><p class="note bad">${esc(e.status === 0 ? 'Chapters need internet.' : e.message)}</p><p><button class="btn" id="again">${was && e.status === 404 ? 'Continue' : 'Try again'}</button></p>`); $('#again').onclick = view; }
+  }
+  const name = (id, label, max, v = '') => `<label class="lbl">${label}<input type="text" id="${id}" maxlength="${max}" value="${esc(v)}"></label>`;
+  const val = (id, say) => { const v = $('#' + id).value.replace(/\s+/g, ' ').trim(); if (!v) { toast(say, true); $('#' + id).focus(); } return v; };
+  const SHARED = 'They see your name, how much you practice, your scores by topic, and how many exams and roleplays you finished. They never see your answers, notes or email.';
+  function join(look, c) {
+    page(`<h1>Join ${esc(look.name)}</h1><p class="lead">${esc(look.advisor)} runs this chapter and has to let you in.</p><p>${SHARED} You can leave at any time.</p>
+      ${name('mine', 'Your name, as your advisor knows it', 40)}<p class="row"><button class="btn primary" id="ask">Ask to join</button><button class="btn" id="nope">Not now</button></p>`);
+    $('#ask').onclick = () => { const n = val('mine', 'Type your name first'); if (n) { code = ''; act('/chapter/join', { code: c, name: n }, 'Asked. Your advisor has to let you in.'); } };
+    $('#nope').onclick = () => { code = ''; location.hash = '#today'; };
+  }
+  function draw(d) { d.role === 'advisor' ? advisor(d) : d.role ? member(d) : none(); }
+  function none() {
+    page(`<h1>Chapter</h1><p class="lead">See how your whole chapter is doing, and what to teach next.</p>
+      <h2>Students</h2><p>Ask your advisor for the chapter's link and open it here.</p>
+      <h2>Advisors and officers</h2><p>Make a chapter, then share its link. You choose who gets in.</p>
+      ${name('cname', 'Chapter name', 60)}${name('aname', 'Your name, as students know you', 40)}<p><button class="btn primary" id="make">Make a chapter</button></p>`);
+    $('#make').onclick = () => { const n = val('cname', 'Type a chapter name first'), a = n && val('aname', 'Type your name first'); if (n && a) act('/chapter', { name: n, advisor: a }); };
+  }
+  function member(d) {
+    page(`<h1>${esc(d.name)}</h1>${d.role === 'waiting' ? `<p class="lead">Waiting for ${esc(d.advisor)} to let you in.</p>` : `<p class="lead">Run by ${esc(d.advisor)}.</p><dl class="props"><div><dt>Members</dt><dd>${d.size}</dd></div><div><dt>This week</dt><dd>${d.week.toLocaleString()} questions answered together</dd></div></dl>`}
+      <h2>What ${esc(d.advisor)} sees</h2><p>${SHARED} You're listed as <b>${esc(d.mine)}</b>.</p><p><button class="btn danger" id="leave">${d.role === 'waiting' ? 'Cancel' : 'Leave this chapter'}</button></p>`);
+    $('#leave').onclick = () => { if (d.role === 'waiting' || confirmInline($('#leave'), 'Click again to leave')) act('/chapter/leave', {}, d.role === 'waiting' ? 'Canceled.' : 'You left the chapter.'); };
+  }
+  function advisor(d) {
+    const link = `${location.origin}/?j=${d.code}`, P = d.people, on = P.filter(p => p.stats), sum = k => on.reduce((n, p) => n + p.stats[k], 0), weak = weakest(P).slice(0, 5), active = on.filter(p => p.stats.week).length;
+    const by = { name: (a, b) => a.name.localeCompare(b.name), week: (a, b) => (b.stats?.week || 0) - (a.stats?.week || 0), score: (a, b) => (b.stats?.first ? b.stats.right / b.stats.first : -1) - (a.stats?.first ? a.stats.right / a.stats.first : -1), quiet: (a, b) => (a.stats?.last || 0) - (b.stats?.last || 0) };
+    const worst = p => weakest([p], 5)[0];
+    page(`<h1>${esc(d.name)}</h1>
+      ${d.waiting.length ? `<section class="ask3"><h2>${many(d.waiting.length, 'person').replace('persons', 'people')} waiting</h2><ul class="asks">${d.waiting.map(w => `<li class="two"><b>${esc(w.name)}</b><span><button class="btn small primary" data-in="${w.id}">Let in</button> <button class="btn small" data-out="${w.id}">No</button></span></li>`).join('')}</ul></section>` : ''}
+      <dl class="props"><div><dt>Members</dt><dd>${P.length}</dd></div><div><dt>Active this week</dt><dd>${active} of ${P.length}</dd></div><div><dt>Answered this week</dt><dd>${sum('week').toLocaleString()}</dd></div><div><dt>Right first try</dt><dd>${pct(sum('right'), sum('first'))}</dd></div></dl>
+      <p class="row"><button class="btn${P.length ? '' : ' primary'}" id="copy">Copy invite link</button></p>
+      ${P.length ? '' : '<p class="muted">Send the link to your students. They ask to join, and you let them in here.</p>'}
+      ${weak.length ? `<h2>Teach these next</h2><p class="muted">Right on the first try, across the chapter</p><ul class="tp">${weak.map(t => `<li><div><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.right / t.n * 100}%"></i></i><span>${pct(t.right, t.n)}</span></div></li>`).join('')}</ul>` : ''}
+      ${P.length ? `<div class="row between"><h2>Members</h2><label class="lbl inline"><span class="vh">Sort by</span><select id="csort">${[['name', 'By name'], ['week', 'Most active this week'], ['score', 'Highest score'], ['quiet', 'Longest away']].map(([k, l]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <ul class="crew">${[...P].sort(by[sort]).map(p => { const s = p.stats, w = worst(p); return `<li><details data-p="${p.id}" ${open === p.id ? 'open' : ''}><summary><b>${esc(p.name)}</b><span>${s ? `${s.week} this week` : 'Nothing yet'}</span><span>${s ? pct(s.right, s.first) : ''}</span></summary>
+        ${s ? `<dl class="props"><div><dt>Level</dt><dd>${esc(s.level)}</dd></div><div><dt>Last practiced</dt><dd>${ago(s.last)}</dd></div><div><dt>Answered</dt><dd>${s.answered.toLocaleString()}</dd></div><div><dt>Exams</dt><dd>${s.exams}${s.best == null ? '' : `, best ${s.best}%`}</dd></div><div><dt>Roleplays</dt><dd>${s.roleplays}</dd></div>${w ? `<div><dt>Weakest topic</dt><dd>${esc(w.ia)}, ${pct(w.right, w.n)}</dd></div>` : ''}</dl>` : '<p class="muted">Their numbers show up the next time they practice.</p>'}<p><button class="btn small danger" data-out="${p.id}">Remove from chapter</button></p></details></li>`; }).join('')}</ul>` : ''}
+      <details class="fold"><summary>Chapter settings</summary><p>If the link gets around, make a new one. The old one stops working, and members stay.</p><p class="row"><button class="btn small" id="newlink">New link</button><button class="btn small danger" id="gone">Delete chapter</button></p></details>`, true);
+    main.querySelectorAll('[data-p]').forEach(x => x.ontoggle = () => { if (x.open) open = +x.dataset.p; else if (open === +x.dataset.p) open = null; });
+    main.querySelectorAll('[data-in]').forEach(b => b.onclick = () => act('/chapter/allow', { id: b.dataset.in }));
+    main.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { if (confirmInline(b, 'Click again')) act('/chapter/remove', { id: b.dataset.out }); });
+    if ($('#csort')) $('#csort').onchange = e => { sort = e.target.value; draw(d); $('#csort').focus(); };
+    $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { toast('Copy this link: ' + link); } };
+    $('#newlink').onclick = () => { if (confirmInline($('#newlink'), 'Click again: the old link stops working')) act('/chapter/link', {}, 'New link ready.'); };
+    $('#gone').onclick = () => { if (confirmInline($('#gone'), 'Click again to delete it for everyone')) act('/chapter/delete', {}, 'Chapter deleted.'); };
+  }
+  return { view, send, open: c => { code = c; } };
+}
