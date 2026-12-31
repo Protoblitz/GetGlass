@@ -44,7 +44,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     const items = sessions().flatMap(s => s.items || []).filter(i => i.choice), right = items.filter(i => i.correct).length;
     const days = COMPETITION.noDate ? null : Math.ceil((new Date(COMPETITION.startDate + 'T00:00') - Date.now()) / 864e5);
     return [
-      [streak(sessions(), dailyGoal(set().daily), new Date(), !!set().freeze).days, 'day streak'],
       [items.length.toLocaleString(), 'answered'],
       [items.length ? Math.round(right / items.length * 100) + '%' : '–', 'right'],
       [learned().toLocaleString(), 'learned'],
