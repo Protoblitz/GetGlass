@@ -31,7 +31,7 @@ export function askSignIn() {
       }
       document.body.classList.add('signed-out'); // no header: the page shows the logo itself
       document.body.classList.toggle('home', home);
-      if (home) main.innerHTML = `<section class="hero"><p>GetGlass</p><h1>See you on stage</h1><a class="btn" href="#signin">Start Studying</a><p class="try"><a href="#try">Try without an account</a></p><div class="shelf">${logo().repeat(7)}</div></section>`;
+      if (home) main.innerHTML = `<section class="hero"><p class="mark">${logo()}GetGlass</p><h1>Your next trophy starts here</h1><p class="sub">DECA exam and roleplay practice, all in one place.</p><div class="go"><a class="btn primary" href="#signin">Start Studying</a><p class="try"><a class="btn" href="#try">Try without an account</a></p></div><p class="fine">Free with a Google account. Not made or endorsed by DECA.</p><div class="shelf">${logo().repeat(7)}</div></section>`;
       else signInPage(me => { removeEventListener('hashchange', draw); document.body.classList.remove('signed-out'); history.replaceState(null, '', '#today'); res(me); });
     };
     addEventListener('hashchange', draw);
