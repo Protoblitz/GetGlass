@@ -21,6 +21,8 @@ create table if not exists logins (
 );
 alter table members add column if not exists google_sub text;
 create unique index if not exists members_google_sub on members(google_sub);
+-- Until this passes, the next Google account to sign in with this address is linked to it. Only the owner sets it.
+alter table members add column if not exists relink_until timestamptz;
 -- A NULL mode identifies a login created before device preferences existed.
 alter table logins add column if not exists remembered boolean;
 alter table logins add column if not exists idle_until timestamptz;
