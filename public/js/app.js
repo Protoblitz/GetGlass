@@ -329,7 +329,7 @@ async function clearCopy(email) {
 }
 // True once a whole copy of the site is on this device.
 const offlineReady = async () => { try { return !!(await navigator.serviceWorker.getRegistration())?.active && (await caches.keys()).some(k => k.startsWith('site-')); } catch (e) { return false; } };
-function renderLoading(msg) { main.innerHTML = `<section class="band"><p class="muted">${esc(msg)}</p></section>`; }
+function renderLoading(msg) { main.innerHTML = `<section class="band"><p class="muted" role="status">${esc(msg)}</p><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div></section>`; }
 
 // Changes some fields of a question and saves only those, so an edit made in another tab or on another device stays.
 function editQ(q, change) {
@@ -366,14 +366,43 @@ function route() {
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { people: 'data', test: 'practice', mistakes: 'progress', topics: 'progress', skills: 'practice', roleplay: 'practice', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
-  document.querySelectorAll('nav a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
+  const tab = { people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
+  document.querySelectorAll('#sections a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
+  placeInShell(name, tab);
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
   setGoal(S.meta.settings); rerate();
   fn(); CHAPTER.send();
   main.focus({ preventScroll: true });
 }
+// The phone bar names the section, and pages inside a section say where they sit.
+const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Account', 'People'], tutoring: ['data', 'Account', 'Tutoring'] };
+function placeInShell(name, tab) {
+  $('#where').textContent = tab === 'data' ? 'Account' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
+  const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
+  el.hidden = !c; el.innerHTML = c ? `<a href="#${c[0]}">${c[1]}</a><span aria-hidden="true">/</span><span aria-current="page">${c[2]}</span>` : '';
+}
+// The phone's drawer of sections. While it's open the page behind is out of reach, and closing it puts focus back.
+function drawer(open) {
+  if (open === document.body.classList.contains('nav-open')) return;
+  document.body.classList.toggle('nav-open', open);
+  $('#menu').setAttribute('aria-expanded', open); $('#menu').setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  $('.col').inert = open;
+  if (open) ($('#sections a[aria-current=page]') || $('#sections a')).focus(); else $('#menu').focus({ preventScroll: true });
+}
+$('#menu').onclick = () => drawer(!document.body.classList.contains('nav-open'));
+$('.scrim').onclick = () => drawer(false);
+$('#sections').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
+addEventListener('keydown', e => {
+  if (!document.body.classList.contains('nav-open')) return;
+  if (e.key === 'Escape') { e.preventDefault(); return drawer(false); }
+  e.stopImmediatePropagation(); // study hotkeys stay off behind the drawer
+  if (e.key !== 'Tab') return;
+  const all = [$('#menu'), ...[...document.querySelectorAll('#sections a')].filter(a => a.offsetParent)], i = all.indexOf(document.activeElement);
+  e.preventDefault(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length].focus();
+}, true);
+matchMedia('(min-width: 700px)').addEventListener('change', () => drawer(false));
+addEventListener('popstate', () => drawer(false));
 // Works out today, saves finished days, and says when one is done.
 function note() {
   const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses), was = S.meta.glasses, doc = toSave(was, p);
@@ -661,7 +690,7 @@ function viewPractice() {
         <details class="more"><summary>About this question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
       </div>
       <div class="act"><button class="btn primary" id="next">${past ? `Back to question ${s.idx + 1}` : s.idx + 1 < s.queue.length ? 'Next question' : 'See results'}</button></div>` : `
-      <div class="act how"><p id="howsure"><span>How sure are you?</span>${s.endless || s.idx + 1 < s.queue.length ? '<button class="guess" id="skip" title="Come back to this one later">Skip</button>' : ''}</p><div class="sure3" role="group" aria-labelledby="howsure">${[['guess', 'Guess'], ['unsure', 'Unsure'], ['sure', 'Sure']].map(([v, l]) => `<button class="btn${picked ? ' primary' : ''}" data-sure="${v}" ${picked ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`}
+      <div class="act how"><p id="howsure"><span>How sure are you?</span>${s.endless || s.idx + 1 < s.queue.length ? '<button class="guess" id="skip" title="Come back to this one later">Skip</button>' : ''}</p><div class="sure3" role="group" aria-labelledby="howsure">${[['guess', 'Guess'], ['unsure', 'Unsure'], ['sure', 'Sure']].map(([v, l]) => `<button class="btn${picked && v === 'sure' ? ' primary' : ''}" data-sure="${v}" ${picked ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`}
     </div>
   </section>`;
   document.querySelectorAll('.choice').forEach(b => b.onclick = () => pick(b.dataset.k));
@@ -915,7 +944,7 @@ function viewBank() {
     const per = 40, pages = Math.max(1, Math.ceil(list.length / per));
     BANK.page = Math.min(BANK.page, pages - 1);
     const slice = list.slice(BANK.page * per, BANK.page * per + per);
-    $('#blist').innerHTML = `<p class="muted small">${many(list.length, 'question')}</p>` + (slice.length ? `<ul class="qlist">${groupedRows(slice)}</ul>` : '<p class="empty">No questions match. Try clearing the search or filters.</p>') +
+    $('#blist').innerHTML = `<p class="muted small">${many(list.length, 'question')}</p>` + (slice.length ? `<div class="qhd" aria-hidden="true"><span>Question</span><span>Topic</span><span>Where you stand</span></div><ul class="qlist">${groupedRows(slice)}</ul>` : '<p class="empty">No questions match. Try clearing the search or filters.</p>') +
       (pages > 1 ? `<p class="row"><button class="btn small" id="pv" ${BANK.page ? '' : 'disabled'}>Previous</button><span class="muted">Page ${BANK.page + 1} of ${pages}</span><button class="btn small" id="nx" ${BANK.page < pages - 1 ? '' : 'disabled'}>Next</button></p>` : '');
     const pv = $('#pv'), nx = $('#nx');
     if (pv) pv.onclick = () => { BANK.page--; draw(); };
@@ -1054,6 +1083,7 @@ function rowHTML(q) {
   return `<li class="qrow ${open ? 'open' : ''}">
     <button class="qsum" data-id="${esc(q.id)}" aria-expanded="${open}">
       <span class="qt">${esc(q.stem || '(no question text)')}</span>
+      <span class="qia">${esc(q.ia || 'No topic')}</span>
       <span class="qm"><span class="tag"><i class="dotk ${standOf(q)}"></i>${STAND[standOf(q)]}</span>${tries.length ? `<span class="tries" role="img" aria-label="Your last tries: ${tries.slice(-6).map(x => x ? 'right' : 'wrong').join(', ')}">${tries.slice(-6).map(x => x ? ICON.check : ICON.cross).join('')}</span>` : ''}${back ? `<span class="tag">${back}</span>` : ''}${pc === 'warn' || pc === 'bad' ? `<span class="pill ${pc}">${esc(pl)}</span>` : ''}${q.ia && BANK.sort !== 'area' ? `<span class="tag">${esc(q.ia)}</span>` : ''}${difficulty(q, RATINGS) ? `<span class="tag">${DIFF[difficulty(q, RATINGS)]}</span>` : ''}${q.flagged ? '<span class="pill warn">Flagged</span>' : ''}${examLevels(q).map(l => `<span class="tag lv">${esc(LEVEL_NAME[l] || l)}</span>`).join('')}${occ.length > 1 ? `<span class="tag">On ${occ.length} exams</span>` : ''}</span>
     </button>
     ${open ? editorHTML(q, occ, attempts) : ''}
@@ -1233,7 +1263,7 @@ function viewProgress() {
 // ---------------------------------------------------------------------------
 function viewData() {
   main.innerHTML = `
-  <section class="band"><div class="wrap narrow">
+  <section class="band"><div class="wrap settings">
     <h1>Your account</h1>
     <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}</p>
     <div class="panel">
@@ -1269,7 +1299,7 @@ function viewData() {
       <label for="restore">Choose a backup (.json)</label><input type="file" id="restore" accept=".json,application/json">
       ${noteHTML()}
     </div>
-    ${S.me.admin ? '' : `<div class="panel">
+    ${S.me.admin ? '' : `<div class="panel danger">
       <h2>Delete your account</h2>
       <p>This removes your email, saved questions, answers, notes and challenges from the site for good. Download a backup first if you may want them back. Another device you use keeps its copy until you sign out there.</p>
       <p class="row"><button class="btn" id="erase">Delete my account</button></p>
