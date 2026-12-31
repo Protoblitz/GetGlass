@@ -2,7 +2,7 @@ import { api } from './store.js';
 
 // Only an explicit choice on this browser enables offline account recovery.
 const OFFLINE = 'study-me', SESSION = 'study-session', ACTIVE = 'study-active', PENDING = 'study-logout';
-const IDLE = 15 * 60 * 1000;
+const IDLE = 60 * 60 * 1000;
 export const pendingLogout = () => localStorage.getItem(PENDING);
 export const currentSession = () => localStorage.getItem(SESSION);
 export function offlineAccount() {

@@ -21,6 +21,8 @@ for (const [w, h] of [[375, 812], [820, 1180], [1280, 800]]) for (const scheme o
   await check(['.hero h1', '.hero .btn']); if (OUT) await p.screenshot({ path: `${OUT}/home-${w}-${scheme}.png` });
   await p.evaluate(() => document.querySelector('.hero .btn').click());
   await p.waitForSelector('#gbtn button', { state: 'attached' }); await p.waitForTimeout(300);
+  assert.doesNotMatch(await p.innerText('.signin'), /3,?072/);
+  assert.match(await p.innerText('.signin'), /an hour of inactivity/);
   await check(['.signin h1', '#gbtn button']); if (OUT) await p.screenshot({ path: `${OUT}/signin-${w}-${scheme}.png` });
   if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) bad.push(`${at}: scrolls sideways`);
   await c.close();
