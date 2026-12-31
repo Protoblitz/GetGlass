@@ -2,8 +2,13 @@
 // so it follows you to each device. The account and data panels come after it.
 import { COMPETITION } from './model.js';
 import { streak, dailyGoal } from './streak.js';
+import { ics, offer } from './reminder.js';
 
 export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
+export const GLASS = [['', 'Match accent'], ['gold', 'Gold'], ['green', 'Green'], ['purple', 'Purple'], ['pink', 'Pink']];
+export const CARDS = { study: 'Quick study', week: 'This week', score: 'Predicted score', graphs: 'Graphs' };
+// The Home cards in this person's order, with any they haven't placed at the end.
+export const cardOrder = s => [...new Set([...(Array.isArray(s?.homeOrder) ? s.homeOrder : []), ...Object.keys(CARDS)])].filter(k => CARDS[k]);
 export const ACCENTS = [['', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink']];
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
 const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
@@ -21,7 +26,7 @@ async function shrink(file) {
 
 // How the app looks for this person. Kept in the browser too, so the next visit doesn't flash the default look.
 export function applyLook(s = {}) {
-  const root = document.documentElement, look = { accent: s.accent || '', text: s.text || '', calm: s.calm ? '1' : '' };
+  const root = document.documentElement, look = { accent: s.accent || '', text: s.text || '', calm: s.calm ? '1' : '', glass: s.glass || '', font: s.readable ? 'readable' : '', contrast: s.contrast ? 'high' : '', focus: s.focus ? '1' : '' };
   for (const [k, v] of Object.entries(look)) if (v) root.dataset[k] = v; else delete root.dataset[k];
   localStorage.setItem('study-look', JSON.stringify(look));
 }
@@ -42,7 +47,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     const items = sessions().flatMap(s => s.items || []).filter(i => i.choice), right = items.filter(i => i.correct).length;
     const days = COMPETITION.noDate ? null : Math.ceil((new Date(COMPETITION.startDate + 'T00:00') - Date.now()) / 864e5);
     return [
-      [streak(sessions(), dailyGoal(set().daily)).days, 'day streak'],
+      [streak(sessions(), dailyGoal(set().daily), new Date(), !!set().freeze).days, 'day streak'],
       [items.length.toLocaleString(), 'answered'],
       [items.length ? Math.round(right / items.length * 100) + '%' : '–', 'right'],
       [learned().toLocaleString(), 'learned'],
@@ -91,6 +96,12 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       <label class="lbl">Or your own number <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(set().daily)}"></label>
       <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
       ${goal.pick()}
+      ${onOff('freeze', 'Streak freeze', 'One missed day a week keeps your streak', !!set().freeze)}
+      ${onOff('later', 'Explanations at the end', 'Practice moves straight to the next question', !!set().later)}
+      <p class="lbl">Questions in a new set</p>${seg('setLen', [['', 'Last used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
+      <label class="lbl">Daily reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
+      <p class="row"><button type="button" class="btn small" id="ics">Add to my calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
+      <p class="muted small">Opens in your calendar app, which does the reminding.</p>
     </div>
     <div class="panel" id="sec-look">
       <h2>Appearance</h2>
@@ -103,6 +114,13 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       ${onOff('graphs', 'Graphs on Home', 'Your pace, weak topics and scores', set().graphs !== false)}
       ${onOff('showStreak', 'Streak on Home', 'Days in a row you met your goal', set().showStreak !== false)}
       ${onOff('calm', 'Reduce motion', 'Turns off transitions and animations', !!set().calm)}
+      ${onOff('focus', 'Focus mode', 'Only the question while you study', !!set().focus)}
+      ${onOff('readable', 'Readable font', 'A wider, more spaced typeface', !!set().readable)}
+      ${onOff('contrast', 'Higher contrast', 'Darker text and stronger lines', !!set().contrast)}
+      <p class="lbl">Glass color</p>${seg('glass', GLASS, 'Glass color')}
+      <p class="lbl">The glass fills with</p>${seg('glassOf', [['', 'Questions learned'], ['today', "Today's goal"]], 'What fills the glass')}
+      <p class="lbl">Home cards</p>
+      <ul class="incl order">${cardOrder(set()).map((k, i) => `<li><label><input type="checkbox" data-card="${k}" ${(set().homeHide || []).includes(k) ? '' : 'checked'}><b>${CARDS[k]}</b></label>${i ? `<button type="button" class="btn small" data-up="${k}" aria-label="Move ${CARDS[k]} up">Up</button>` : ''}</li>`).join('')}</ul>
     </div>`;
 
   // `again` redraws the page, keeping the place and the focus.
@@ -127,10 +145,15 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     };
     if ($('#nophoto')) $('#nophoto').onclick = () => { save('photo', ''); again('#pphoto'); };
     $('#pdaily').onchange = e => { save('daily', dailyGoal(e.target.value)); again('#pdaily'); };
-    document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
+    document.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' || pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
     document.querySelectorAll('[data-switch]').forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
     document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const to = $('#sec-' + b.dataset.jump), h = to.querySelector('h2'); to.scrollIntoView({ block: 'start', behavior: set().calm || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); h.tabIndex = -1; h.focus({ preventScroll: true }); });
     goal.bind(focus => { again(focus); toast('Saved.'); });
+    document.querySelectorAll('[data-card]').forEach(i => i.onchange = () => { const hide = new Set(set().homeHide || []); if (i.checked) hide.delete(i.dataset.card); else hide.add(i.dataset.card); save('homeHide', [...hide]); });
+    document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const order = cardOrder(set()), i = order.indexOf(b.dataset.up); [order[i - 1], order[i]] = [order[i], order[i - 1]]; save('homeOrder', order); again(i > 1 ? `[data-up="${b.dataset.up}"]` : `[data-card="${b.dataset.up}"]`); });
+    $('#remind').onchange = e => save('remind', e.target.value);
+    $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    if ($('#install')) $('#install').onclick = () => offer.prompt();
   }
   return { html, bind };
 }

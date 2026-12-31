@@ -38,4 +38,13 @@ await p.click('[data-group=District]'); const district = await total(); assert.n
 await p.click('[data-group=ICDC]'); assert.notEqual(await total(), district); await p.click('.picks3 input[value=full]'); await p.waitForTimeout(800);
 await p.reload(); await p.waitForSelector('.incl'); assert.equal(await p.isChecked('[data-group=District]'), true); assert.equal(await p.isChecked('[data-group=all]'), false); console.log('ok  the plan keeps what goes in');
 await p.goto(U + '#today'); await p.waitForSelector('.cup'); assert.ok((await p.locator('.cup').boundingBox()).width >= 160); assert.match(await p.innerText('.cup'), /full/); console.log('ok  the glass is large and says how full it is');
+await p.click('#drill'); await p.waitForSelector('.choice'); await p.click('.choice >> nth=1'); await p.click('[data-sure=sure]'); await p.waitForSelector('#why');
+if (await p.locator('[data-why]').count()) { await p.click('[data-why=read]'); assert.equal(await p.getAttribute('[data-why=read]', 'aria-pressed'), 'true'); }
+await p.goto(U + '#today'); await p.waitForSelector('.cards'); console.log('ok  the weak-topic drill and the reason for a miss');
+await p.goto(U + '#data'); await p.click('[data-up=week]'); await p.click('[data-card=score]'); await p.click('[data-switch=focus]'); await p.click('[data-pref=glass][data-v=gold]'); await p.waitForTimeout(1500);
+await p.goto(U + '#today'); await p.reload(); await p.waitForSelector('.cards'); assert.equal(await p.locator('.hc h2').first().innerText(), 'This week'); assert.ok(!(await p.innerText('.cards')).includes('Predicted score'));
+assert.equal(await p.evaluate(() => document.documentElement.dataset.glass), 'gold'); console.log('ok  Home cards and glass color follow the profile');
+await p.goto(U + '#pairs'); await p.click('[data-term] >> nth=0'); await p.click('#next'); assert.match(await p.innerText('main'), /2 of 14/); console.log('ok  confusing pairs');
+await p.goto(U + '#plan'); await p.fill('#mixname', 'Mine'); await p.click('#keepmix'); await p.click('[data-group=all]'); await p.click('[data-preset="0"]'); assert.equal(await p.isChecked('[data-group=District]'), true); console.log('ok  a saved plan mix comes back');
+await p.goto(U + '#test'); await p.click('#examday'); await p.waitForSelector('.clock'); assert.equal(await p.locator('#quit').count(), 0); console.log('ok  exam day has no Exit button');
 assert.deepEqual(errors, []); await b.close();
