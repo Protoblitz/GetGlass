@@ -44,7 +44,7 @@ export function makeChapter(app) {
   const SHARED = 'They see your name, how much you practice, your scores by topic, and how many exams and roleplays you finished. They never see your answers, notes or email.';
   function join(look, c) {
     page(`<h1>Join ${esc(look.name)}</h1><p class="lead">${esc(look.advisor)} runs this chapter and has to let you in.</p><p>${SHARED} You can leave at any time.</p>
-      ${name('mine', 'Your name, as your advisor knows it', 40)}<p class="row"><button class="btn primary" id="ask">Ask to join</button><button class="btn" id="nope">Not now</button></p>`);
+      ${name('mine', 'Your name, as your advisor knows it', 40, S.meta.settings.nick || '')}<p class="row"><button class="btn primary" id="ask">Ask to join</button><button class="btn" id="nope">Not now</button></p>`);
     $('#ask').onclick = () => { const n = val('mine', 'Type your name first'); if (n) { code = ''; act('/chapter/join', { code: c, name: n }, 'Asked. Your advisor has to let you in.'); } };
     $('#nope').onclick = () => { code = ''; location.hash = '#today'; };
   }
@@ -53,7 +53,7 @@ export function makeChapter(app) {
     page(`<h1>Chapter</h1><p class="lead">See how your whole chapter is doing, and what to teach next.</p>
       <h2>Students</h2><p>Ask your advisor for the chapter's link and open it here.</p>
       <h2>Advisors and officers</h2><p>Make a chapter, then share its link. You choose who gets in.</p>
-      ${name('cname', 'Chapter name', 60)}${name('aname', 'Your name, as students know you', 40)}<p><button class="btn primary" id="make">Make a chapter</button></p>`);
+      ${name('cname', 'Chapter name', 60)}${name('aname', 'Your name, as students know you', 40, S.meta.settings.nick || '')}<p><button class="btn primary" id="make">Make a chapter</button></p>`);
     $('#make').onclick = () => { const n = val('cname', 'Type a chapter name first'), a = n && val('aname', 'Type your name first'); if (n && a) act('/chapter', { name: n, advisor: a }); };
   }
   function member(d) {
