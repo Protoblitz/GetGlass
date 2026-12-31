@@ -8,7 +8,12 @@ const U = localSite(), OUT = process.env.OUT, t = Date.now(), errors = [], b = a
 const person = async () => { const c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack)); return p; };
 const login = (p, email) => p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  return (await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) })).status;
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
+  return loginResponse.status;
 }, email);
 const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/y-${n}.png`, fullPage: true }); };
 const play = async (p, key) => { for (let i = 0; i < 10; i++) { await p.click(`.choice[data-k=${key}]`); if (i === 4) { await p.reload(); await p.waitForSelector('.choice.picked'); assert.match(await p.innerText('.qhead'), /5 of 10/); } await p.click('#next'); } await p.waitForSelector('.scores'); };

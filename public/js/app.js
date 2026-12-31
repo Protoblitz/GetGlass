@@ -6,6 +6,7 @@ import {
   DIFFICULTIES, difficulty, examLevels, fits, repeated, DUPLICATES, applyTopicHints, adjustRatings, poolFor, NO_TOPIC, standings, slots, placeRetry, weakSkills, pickReason, countsIn, unsureKey, officialKey,
 } from './model.js';
 import { STUDY } from './study-config.js';
+import { currentSession, offlineAccount, startDevice, pendingLogout, finishLogout, clearDevice, lockDevice, watchDevice, expired } from './device.js';
 import { openStore, putMany, forgetDevice, api } from './store.js';
 import { askSignIn, viewPeople } from './account.js';
 import { glass, pour, graphs, testScores, drawGraphs } from './home.js';
@@ -84,27 +85,54 @@ const PILL = { saved: ['Saved', 'ok'], saving: ['Saving…', ''], offline: ['Off
 // Says nothing while saving works. A problem stays up until something is saved, and so does a save that takes too long.
 let slowSave = 0;
 function showStatus(kind, msg) {
+  if (leaving) return;
+  if (S.me && !S.me.guest && !S.me.remember) {
+    if (kind === 'saving') unsaved = true;
+    if (kind === 'saved') unsaved = false;
+  }
   const el = $('#store-kind'), fine = kind === 'saved' || kind === 'saving';
   if (kind !== 'saving') { clearTimeout(slowSave); slowSave = 0; } else { slowSave ||= setTimeout(() => showStatus('slow'), 1e4); if (!el.hidden) return; }
   const [t, c] = PILL[kind];
   el.className = `pill ${c}`; el.title = msg || t; el.textContent = t; el.hidden = fine;
-  if (kind === 'signedout' && S.loaded) toast('You were signed out. Reload the page to sign in; your answers are kept on this device until then.', true);
+  if (kind === 'signedout' && S.loaded && !S.me.remember && !S.me.guest) return leaveAccount();
+  if (kind === 'offline' && S.me && !S.me.remember && !S.me.guest) el.textContent = 'Offline · Keep this tab open until saved';
+  if (kind === 'signedout' && S.loaded) toast('Sign in again to sync your saved answers.', true);
 }
 
 const guestHere = () => isGuest() && location.hash !== '#signin' && !linkCode();
 async function getMe() {
-  const last = localStorage.getItem('study-me');
+  const last = offlineAccount(), initial = currentSession();
   try {
-    const me = (await api('GET', '/me', null, last || isGuest() ? 4000 : 0)).me;
-    if (me) { localStorage.setItem('study-me', JSON.stringify(me)); return me; }
+    const { me, session, remember, legacy } = await api('GET', '/me', null, 4000);
+    if (pendingLogout() || currentSession() !== initial) { location.reload(); return null; }
+    if (me) {
+      if (legacy) location.hash = '#signin';
+      else if (session === initial && (remember || !expired())) return { ...me, session, remember };
+      else {
+        lockDevice(session);
+        if (!await finishLogout()) { lockedPage(); return null; }
+      }
+    }
   } catch (e) {
-    // No connection: carry on as whoever last signed in on this browser.
-    if (e.status === 0 && last) return { ...JSON.parse(last), away: true };
-    if (!last && guestHere()) return GUEST; // the samples need no server
-    renderLoading(e.message + ' Reload to try again.'); return null;
+    if (e.status === 0 && last && last.session === currentSession() && !pendingLogout()) return { ...last, away: true };
+    if (!last && guestHere()) return GUEST;
+    renderLoading('Connect to the internet to sign in. Reload to try again.'); return null;
   }
-  localStorage.removeItem('study-me');
-  return guestHere() ? GUEST : askSignIn();
+  clearDevice();
+  if (guestHere()) return GUEST;
+  const me = await askSignIn();
+  if (!me.guest) startDevice(me);
+  return me;
+}
+
+function lockedPage() {
+  document.body.replaceChildren();
+  const p = document.createElement('p'), retry = document.createElement('button');
+  p.textContent = 'Your work is hidden. Connect to the internet to finish signing out.';
+  retry.textContent = 'Try again';
+  retry.onclick = () => location.reload();
+  document.body.append(p, retry);
+  addEventListener('online', () => location.reload(), { once: true });
 }
 
 // The site used to come with its own questions. Copies of those can still be in someone's account
@@ -121,7 +149,10 @@ const included = { questions: new Map(), sources: new Map() };
 const fromLibrary = q => withLibrary(q, included.questions.get(q.id));
 
 // The cookie is shared across tabs, but each tab has its own in-memory study data.
-let leaving = false;
+let leaving = false, unsaved = false;
+addEventListener('beforeunload', e => {
+  if (!leaving && unsaved) { e.preventDefault(); e.returnValue = true; }
+});
 function leaveAccount() {
   if (leaving) return;
   leaving = true;
@@ -129,25 +160,20 @@ function leaveAccount() {
   document.body.replaceChildren();
   location.reload();
 }
-function checkAccount() {
-  if (!S.me || S.me.guest || leaving) return;
-  const current = JSON.parse(localStorage.getItem('study-me') || 'null');
-  if (current?.email !== S.me.email) leaveAccount();
-}
 addEventListener('study-account-changed', leaveAccount);
-addEventListener('storage', e => { if (e.key === 'study-me' || e.key === null) checkAccount(); });
-addEventListener('pageshow', checkAccount);
 
 async function boot() {
+  if (pendingLogout() && !await finishLogout()) return lockedPage();
   const pending = localStorage.getItem('study-cleanup');
   if (pending) return clearCopy(pending);
   renderLoading('Loading…');
   S.me = await getMe();
   if (!S.me) return;
-  const { away, ...who } = S.me, guest = !!S.me.guest; let was = null; if (!guest) localStorage.setItem('study-me', JSON.stringify(who));
+  const guest = !!S.me.guest; let was = null;
+  if (!guest && !watchDevice(S.me, leaveAccount, () => forgetHere(true), () => toast('Still studying? Tap or press a key to stay signed in. One minute left.', true))) return;
   document.body.classList.toggle('guest', guest); if (guest) followTabs();
   try {
-    S.store = await openStore(S.me.email, { onStatus: showStatus, onRemote: applyRemote, onWait: renderLoading, patience: away ? 0 : 4000, local: guest });
+    S.store = await openStore(S.me.email, { onStatus: showStatus, onRemote: applyRemote, onWait: renderLoading, patience: S.me.away ? 0 : 4000, local: guest, temporary: !guest && !S.me.remember });
     if (!guest && isGuest()) was = await moveGuest(S.store);
     const [qs, ss, src, meta, library] = await Promise.all([
       ...['questions', 'sessions', 'sources', 'meta'].map(c => S.store.all(c)),
@@ -227,21 +253,41 @@ function applyRemote(list) {
 }
 
 async function signOut() {
-  const err = await S.store.settle();
-  if (err && !confirmInline($('#signout'), 'Some answers aren\'t saved online yet. Click again to sign out and lose them')) return;
-  try { await api('POST', '/logout', {}); } catch (e) { toast('Could not sign out: ' + e.message, true); return; }
-  await forgetHere();
+  const button = $('#signout');
+  button.disabled = true;
+  let failed = true;
+  try {
+    const save = async () => {
+      await sessionChain;
+      if (await S.store.waiting()) return S.store.settle();
+      return false;
+    };
+    failed = await Promise.race([save(), new Promise(resolve => setTimeout(resolve, 2500, true))]);
+  } catch { /* unable to confirm save */ }
+  button.disabled = false;
+  if (failed && !confirmInline(button, 'Some answers are unsaved. Click again to clear this device and lose them')) return;
+  await forgetHere(true);
 }
-async function forgetHere() {
+async function forgetHere(logout = false) {
+  if (leaving) return;
+  if (!S.me.guest && S.me.session !== currentSession()) return leaveAccount();
   leaving = true;
-  S.store.close();
-  localStorage.setItem('study-cleanup', S.me.email);
+  S.store?.close();
+  document.body.replaceChildren();
   if (S.me.guest) setGuest(false);
-  localStorage.removeItem('study-me');
-  localStorage.removeItem('study-look');
-  localStorage.removeItem('study-out');
-  sessionStorage.removeItem('study-challenge');
-  await clearCopy(S.me.email);
+  if (logout) lockDevice(S.me.session);
+  else clearDevice();
+  if (S.me.guest || S.me.remember) localStorage.setItem('study-cleanup', S.me.email);
+  if (logout && !await finishLogout()) {
+    if (S.me.remember) {
+      try { await forgetDevice(S.me.email); localStorage.removeItem('study-cleanup'); }
+      catch { /* retry cleanup before the next login */ }
+    }
+    return lockedPage();
+  }
+  if (S.me.guest || S.me.remember) return clearCopy(S.me.email);
+  location.hash = '';
+  location.reload();
 }
 
 async function clearCopy(email) {
@@ -491,7 +537,7 @@ function cross(s, id, key, on) {
   const had = crossed(s, id); if (had.includes(key) === on) return;
   (outs[s.id] ||= {})[id] = on ? [...had, key] : had.filter(k => k !== key);
   for (const old of Object.keys(outs).slice(0, -5)) if (old !== s.id) delete outs[old];
-  localStorage.setItem('study-out', JSON.stringify(outs));
+  if (S.me?.remember || S.me?.guest) localStorage.setItem('study-out', JSON.stringify(outs));
 }
 const letter = i => `<b class="let">${String.fromCharCode(65 + i)}</b>`; // by place on the screen, not the saved key
 const outBtn = (c, off) => `<button class="cross-out" data-out="${esc(c.key)}" aria-pressed="${off}" aria-label="${off ? 'Bring back' : 'Cross out'}: ${esc(c.text)}" title="${off ? 'Bring back' : 'Cross out'}">${ICON.out}</button>`;
@@ -743,7 +789,7 @@ $('nav a[href="#practice"]').onclick = () => { if (location.hash === '#practice'
 const MOST = 500; // typed set lengths stop here; no limit goes on past it
 // Random used to be what the page started on, so a Random remembered from then (no v) was not a choice: Smart pick takes over.
 function lastMix() { try { const m = JSON.parse(localStorage.getItem('study-set')) || {}; return m.v || m.mode !== 'mixed' ? m : { ...m, mode: 'adaptive' }; } catch (e) { return {}; } }
-const keepMix = m => localStorage.setItem('study-set', JSON.stringify({ ...m, v: 2 }));
+const keepMix = m => (S.me.remember || S.me.guest) && localStorage.setItem('study-set', JSON.stringify({ ...m, v: 2 }));
 const lastN = () => { const n = lastMix().n; return Number.isInteger(n) && n >= 0 && n <= MOST ? n : 20; };
 function viewPracticeSetup() {
   if (S.me.guest) { S.practice = null; S.mixing = false; location.hash = '#today'; return; }
@@ -1182,7 +1228,7 @@ function viewData() {
       <h2>Use it without internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
       <p>On a phone, add Glass Bound to your home screen: open it in your browser, tap Share (iPhone) or the menu (Android), then <b>Add to Home Screen</b>. Open it from there once with internet and sign in. After that you can practice and see your progress anywhere.</p>
-      <p>Answers you give offline are saved on that device and go to your account the next time you open Glass Bound with internet. You need internet to sign in or out.</p>
+      <p>Answers you give offline are saved on that device and go to your account the next time you open Glass Bound with internet. Sign out to clear the saved copy.</p>
     </div>
     <div class="panel">
       <h2>Back up</h2>
@@ -1218,7 +1264,10 @@ function viewData() {
     try { await api('POST', '/me/delete', { email: S.me.email }); } catch (x) { toast('Not deleted: ' + x.message, true); e.target.disabled = false; return; }
     await forgetHere();
   };
-  offlineReady().then(ok => { const el = $('#offline-state'); if (el) el.innerHTML = ok ? `<b>Ready.</b> This device can open Glass Bound without internet.` : 'Not ready on this device yet. Stay online for a minute, then come back to this page. Private windows can\'t do this.'; });
+  const info = $('#offline-state')?.parentElement;
+  if (info && !S.me.remember) {
+    info.innerHTML = '<h2>Shared device</h2><p>Your work saves online. Sign out before leaving. After 15 minutes of inactivity, this browser locks and unsaved answers are lost.</p><p>For offline practice, sign out and choose “Remember me” on your own device.</p>';
+  } else offlineReady().then(ok => { const el = $('#offline-state'); if (el) el.innerHTML = ok ? `<b>Ready.</b> This device can open Glass Bound without internet.` : 'Not ready on this device yet. Stay online for a minute, then come back to this page. Private windows can\'t do this.'; });
   const dump = async () => JSON.stringify({ app: 'deca-rms-prep', version: 1, exportedAt: new Date().toString(), data: { questions: (await S.store.all('questions')).filter(keepQuestion), sessions: sessions(), sources: [...S.sources.values()].filter(x => x.origin !== 'included'), meta: Object.values(S.meta) } });
   $('#export').onclick = async () => {
     const a = document.createElement('a');
@@ -1246,9 +1295,10 @@ const PLANNER = makePlan({ S, $, main, esc, many, toast, confirmInline, sessions
 globalThis.appStarted = true; // js/offline.js checks this
 // Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {
+  if (leaving || S.restoring) return false;
   if (!S.loaded) return true;
-  if (S.restoring) return false;
   const P = S.practice, s = P?.session; if (s && !s.endedAt) { const q = S.questions.get(s.queue[P.look ?? s.idx]); if (q) await keepNote(q); if (isTest(s)) TESTS.spend(P); saveSession(s); }
-  await sessionChain; return true;
+  await sessionChain;
+  return S.me.remember || S.me.guest || !await S.store.waiting();
 };
 boot();

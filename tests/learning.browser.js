@@ -12,7 +12,12 @@ const saved = async () => { await p.waitForTimeout(700); await p.waitForFunction
 await p.goto(U);
 await p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
-  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) }); if (!r.ok) throw new Error(await r.text());
+  const loginResponse = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+  if (loginResponse.ok) {
+    const { me, session, remember } = await loginResponse.clone().json();
+    (await import('/js/device.js')).startDevice({ ...me, session, remember });
+  }
+  const r = loginResponse; if (!r.ok) throw new Error(await r.text());
 }, me);
 // 60 made-up questions, and an old set saved before this version: no confidence, an old-style guess and a miss.
 await p.evaluate(async email => {

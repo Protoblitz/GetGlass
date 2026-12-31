@@ -14,7 +14,7 @@ const headers = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.ur
 export const server = createServer(async (req, res) => {
   for (const h of headers) res.setHeader(h.key, h.value);
   if (req.url.startsWith('/api')) return handler(req, res);
-  const p = normalize(new URL(req.url, 'http://x').pathname).replace(/\/$/, '/index.html');
+  const p = normalize(new URL(req.url, 'http://x').pathname.replace(/\/$/, '/index.html'));
   try { const b = await readFile(join('public', p)); res.setHeader('Content-Type', TYPES[extname(p)] || 'application/octet-stream'); res.end(b); }
   catch { res.statusCode = 404; res.end('Not found'); }
 });

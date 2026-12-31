@@ -180,7 +180,7 @@ export function makeTests(app) {
     bar.querySelector('span').textContent = len ? many(len, 'question') + mins : 'Nothing matches';
     $('#tstart').disabled = $('#tsave').disabled = !len;
   }
-  const remember = () => { const { picked, without, ...r } = T.r; localStorage.setItem('study-test', JSON.stringify({ ...r, v: 2 })); };
+  const remember = () => { const { picked, without, ...r } = T.r; if (S.me.remember || S.me.guest) localStorage.setItem('study-test', JSON.stringify({ ...r, v: 2 })); };
   function keep() {
     const now = Date.now(), old = T.id && S.meta[T.id], name = $('#tname').value.trim() || autoName();
     const doc = { id: T.id || 'test_' + now.toString(36) + Math.random().toString(36).slice(2, 6), kind: 'test', name, r: structuredClone(T.r), queue: [...T.queue], createdAt: old ? old.createdAt : now, updatedAt: now };
@@ -337,7 +337,7 @@ export function makeTests(app) {
     const now = Date.now(), gone = Math.min(now - last, 5000), s = running(); last = now;
     if (!s) return;
     s.used = Math.max(s.used || 0, clockWas(s)) + gone;
-    localStorage.setItem('study-clock', JSON.stringify([s.id, s.used]));
+    if (S.me.remember || S.me.guest) localStorage.setItem('study-clock', JSON.stringify([s.id, s.used]));
     if (!s.limit) return;
     const left = s.limit - s.used, el = $('#clock');
     if (left <= 0) { if (s.marks) { spend(S.practice); handIn("Time's up."); } else { app.finish(); toast("Time's up."); } return; }
