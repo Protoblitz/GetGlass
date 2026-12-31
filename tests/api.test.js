@@ -267,3 +267,43 @@ test('strangers cannot use up the site: joining is capped per day and heavy traf
   assert.equal(r.status, 429); assert.ok(n > 300 && n < 420, 'stopped after ' + n);
   assert.equal((await amy('POST', '/docs', { puts: [['sessions', { id: 'small', queue: [], items: [] }]] })).status, 200); // answers still save
 });
+
+test('chapters: the advisor lets people in and sees only summaries, and nobody reaches another chapter', { skip }, async () => {
+  const pool = getPool(); await pool.query("delete from attempts"); await pool.query("insert into members (email, inbox) select x, x from unnest(array['adv@gmail.com','sam@gmail.com','kim@gmail.com','other@gmail.com']) x on conflict do nothing");
+  const adv = client('10.0.2.1'), sam = client('10.0.2.2'), kim = client('10.0.2.3'), other = client('10.0.2.4'); for (const [c, e] of [[adv, 'adv'], [sam, 'sam'], [kim, 'kim'], [other, 'other']]) assert.equal((await google(c, e + '@gmail.com')).status, 200);
+  assert.equal((await client()('GET', '/chapter')).status, 401); assert.equal((await adv('GET', '/chapter')).role, null); assert.equal((await adv('POST', '/chapter', { name: ' ', advisor: 'A' })).status, 400);
+  const c = await adv('POST', '/chapter', { name: 'Westfield  DECA', advisor: 'Ms. Lee' }); assert.deepEqual([c.role, c.name, c.people.length], ['advisor', 'Westfield DECA', 0]); assert.equal((await adv('POST', '/chapter', { name: 'Two', advisor: 'A' })).status, 409);
+  assert.equal((await sam('GET', '/chapter/look?j=' + c.code)).advisor, 'Ms. Lee'); assert.equal((await sam('GET', '/chapter/look?j=nope')).status, 404);
+  assert.equal((await sam('POST', '/chapter/join', { code: c.code, name: 'Sam R' })).role, 'waiting'); assert.equal((await sam('POST', '/chapter/join', { code: c.code, name: 'Sam R' })).status, 409); assert.equal((await adv('POST', '/chapter/join', { code: c.code, name: 'Me' })).status, 409);
+  // Nothing is stored before the advisor says yes, and someone waiting learns nothing about the chapter.
+  assert.equal((await sam('POST', '/chapter/stats', { stats: { answered: 5 } })).ok, false); assert.equal((await sam('GET', '/chapter')).size, undefined);
+  const w = (await adv('GET', '/chapter')).waiting[0]; assert.equal(w.name, 'Sam R');
+  await other('POST', '/chapter', { name: 'Elsewhere', advisor: 'X' }); await other('POST', '/chapter/allow', { id: w.id }); await other('POST', '/chapter/remove', { id: w.id }); assert.equal((await adv('GET', '/chapter')).waiting.length, 1); assert.equal((await sam('POST', '/chapter/allow', { id: w.id })).status, 404);
+  assert.equal((await adv('POST', '/chapter/allow', { id: w.id })).people.length, 1);
+  assert.equal((await sam('POST', '/chapter/stats', { stats: { answered: 40, week: 12, first: 10, right: 99, best: 81, topics: [['Pricing', 3, 4], ['x'], 5], secret: 'notes', email: 'sam@gmail.com' } })).ok, true);
+  const seen = await adv('GET', '/chapter'), st = seen.people[0].stats; assert.deepEqual([st.answered, st.right, st.best, st.topics, st.secret], [40, 10, 81, [['Pricing', 3, 4], ['x', 0, 0]], undefined]); assert.ok(!JSON.stringify(seen).includes('@'));
+  const mine = await sam('GET', '/chapter'); assert.deepEqual([mine.role, mine.size, mine.week, mine.people, mine.code], ['member', 1, 12, undefined, undefined]);
+  const fresh = await adv('POST', '/chapter/link'); assert.notEqual(fresh.code, c.code); assert.equal((await kim('POST', '/chapter/join', { code: c.code, name: 'Kim' })).status, 404); await kim('POST', '/chapter/join', { code: fresh.code, name: 'Kim' });
+  await sam('POST', '/chapter/leave'); assert.equal((await adv('GET', '/chapter')).people.length, 0); await adv('POST', '/chapter/delete'); assert.equal((await kim('GET', '/chapter')).role, null);
+  await pool.query("delete from members where email = any(array['adv@gmail.com','sam@gmail.com','kim@gmail.com','other@gmail.com'])");
+});
+
+test('roleplay AI: off without a key, limited per day, and bad replies are never shown', { skip }, async () => {
+  const { useFetchForTests } = await import('../server/roleplay.js'), { ROLEPLAYS } = await import('../public/js/roleplays.js'), { rowsFor } = await import('../public/js/roleplay-model.js');
+  const sc = ROLEPLAYS[0], answer = 'Hello, thank you for meeting with me today. I would change the window by grouping the shoes.', send = (extra = {}) => amy('POST', '/roleplay/grade', { scenario: sc, answer, notes: 'n', replies: ['a'], ...extra });
+  await getPool().query('delete from attempts'); delete process.env.ANTHROPIC_API_KEY; delete process.env.TUTORING_URL;
+  assert.equal((await amy('GET', '/roleplay')).ai, false); assert.equal((await send()).status, 503); assert.equal((await amy('GET', '/tutoring')).url, null);
+  process.env.TUTORING_URL = 'javascript:alert(1)'; assert.equal((await amy('GET', '/tutoring')).url, null); process.env.TUTORING_URL = 'https://cal.com/x'; assert.equal((await amy('GET', '/tutoring')).url, 'https://cal.com/x');
+  process.env.ANTHROPIC_API_KEY = 'k'; let reply, sent, calls = 0; const shut = console.error; console.error = () => {};
+  useFetchForTests(async (url, o) => { calls++; sent = JSON.parse(o.body); return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] })); });
+  try {
+    assert.equal((await send({ answer: 'hi' })).status, 400); assert.equal((await send({ scenario: {} })).status, 400); assert.equal(calls, 0);
+    reply = { rows: rowsFor(sc).map(r => ({ key: r.key, points: 5, why: 'ok' })), good: ['g'], fix: ['f'], better: 'b' };
+    const g = await send(); assert.equal(g.status, 200); assert.equal(g.total, 60); assert.match(sent.messages[0].content, /<answer>/); assert.ok(!JSON.stringify(sent).includes('amy@')); assert.equal(sent.output_config.format.type, 'json_schema');
+    reply = { rows: [] }; assert.equal((await send()).status, 502);
+    reply = { ...sc, skills: ['a', 'b', 'c', 'd', 'e'] }; assert.equal((await amy('POST', '/roleplay/new', { level: 'ICDC' })).scenario.level, 'ICDC');
+    assert.equal((await amy('POST', '/roleplay/read', { pdf: 'hello' })).status, 400); assert.equal((await amy('POST', '/roleplay/read', { pdf: Buffer.from('%PDF-1.4 x').toString('base64'), level: 'District' })).scenario.level, 'District');
+    reply = { questions: [1, 2, 3].map(i => ({ stem: 'q' + i, right: 'r', wrong: ['a', 'b', 'c'], why: 'w' })) }; assert.equal((await amy('POST', '/roleplay/questions', { scenario: sc })).questions.length, 3);
+    let r; for (let i = 0; i < 9; i++) r = await send(); assert.equal(r.status, 429);
+  } finally { useFetchForTests(fetch); console.error = shut; delete process.env.ANTHROPIC_API_KEY; delete process.env.TUTORING_URL; await getPool().query('delete from attempts'); }
+});

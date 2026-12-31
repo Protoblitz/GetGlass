@@ -1,6 +1,7 @@
 // Signing in with Google, and the owner's list of people who have.
 import { api } from './store.js';
 import { linkCode } from './challenge.js';
+import { joinCode } from './chapter.js';
 import { GUEST, isGuest, setGuest } from './guest.js';
 
 const $ = s => document.querySelector(s);
@@ -22,8 +23,8 @@ const logo = () => $('.brand .logo').outerHTML;
 export function askSignIn() {
   return new Promise(res => {
     const draw = () => {
-      const home = location.hash !== '#signin' && !linkCode();
-      if (location.hash === '#try' && !linkCode()) setGuest(true);
+      const home = location.hash !== '#signin' && !linkCode() && !joinCode();
+      if (location.hash === '#try' && !linkCode() && !joinCode()) setGuest(true);
       if (home && isGuest()) { // also the way back from the sign-in page
         removeEventListener('hashchange', draw); document.body.classList.remove('signed-out', 'home');
         history.replaceState(null, '', '#today'); return res(GUEST);
@@ -39,7 +40,7 @@ export function askSignIn() {
 }
 
 function signInPage(done) {
-  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
     <label class="remember"><input type="checkbox" id="remember"> Remember me on this device and let me study offline</label>
     <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p>
     <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p></section>`;
