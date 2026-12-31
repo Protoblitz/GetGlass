@@ -1,7 +1,7 @@
 // Tests: the page where you build one, the screen where you take it, and its results.
 // app.js passes in its state and helpers, so this file never touches storage or the router directly.
 import { BLUEPRINTS, ACTIVE_BLUEPRINT, COMPETITION, DIFFICULTIES, NO_TOPIC, difficulty, iaStats, normText, resumeAt, scorable, shownChoices } from './model.js';
-import { buildTest, gradeTest, isTest, markAnswer, pacing, switches, paceFor, poolOf, resplit, shareOut, swapFor, timeAway, topicPlan } from './tests-model.js';
+import { examsAt, pickExams, buildTest, gradeTest, isTest, markAnswer, pacing, switches, paceFor, poolOf, resplit, shareOut, swapFor, timeAway, topicPlan } from './tests-model.js';
 
 const MAX = 200, SIZES = [25, 50, 100];
 const BLANK = { n: 100, mix: 'Association', diff: 'any', split: null, topics: null, mode: 'mixed', exam: [], source: '', minutes: paceFor(100), each: false, picked: [], without: [] };
@@ -77,7 +77,7 @@ export function makeTests(app) {
   const autoName = () => { const r = T.r; return `${r.source ? S.sources.get(r.source)?.name || 'Exam' : r.mix === 'custom' ? 'My mix' : mixes().find(m => m[0] === r.mix)[1]}, ${many(T.queue.length, 'question')}`; };
 
   // One tab, two modes, told apart by when the answers show.
-  function tabs(on) { return `<h1 class="unseen">Practice</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning mode', 'Answers as you go'], ['test', 'Test mode', 'Answers at the end']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
+  function tabs(on) { return `<h1 class="unseen">Practice</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
 
   function view() {
     if (!app.questions().some(scorable)) {
@@ -103,7 +103,7 @@ export function makeTests(app) {
     $('#maker').innerHTML = `
     ${T.id ? '<div class="row between headrow"><h1>Edit test</h1><button class="link" id="fresh">New test</button></div>' : tabs('test')}
     ${T.id ? '' : shelf()}
-    ${T.id ? '' : mockRow() + friendRow()}
+    ${T.id ? '' : `${exams()}<h2 class="build">Build your own</h2>${friendRow()}`}
     ${group('Pick from', `<div class="chips">${modes.map(k => chip('mode', k, MODES[k][0], r.mode === k)).join('')}</div>`)}
     ${group('Difficulty <span class="muted small">(estimated)</span>', `<div class="chips">${chip('diff', '', 'Any', !r.split)}${DIFFICULTIES.map(d => chip('diff', d, DIFF[d], r.split?.[d])).join('')}</div>${DIFFICULTIES.filter(d => r.split?.[d]).length > 1 ? `<div class="tset three">${DIFFICULTIES.map(d => `<div><span>${DIFF[d]}</span>${num('split', d, r.split[d], DIFF[d])}</div>`).join('')}</div>` : ''}`)}
     ${levels.length > 1 ? group('Exam level', `<div class="chips">${chip('exam', '', 'Any', !r.exam.length)}${levels.map(l => chip('exam', l, levelName(l), r.exam.includes(l))).join('')}</div>`) : ''}
@@ -117,7 +117,7 @@ export function makeTests(app) {
     <p class="note" id="tshort" hidden></p>
     <div class="gobar" id="tgo"></div>`;
     bindShelf();
-    all('#maker .chip').forEach(b => b.onclick = () => { tap(b.dataset.f, b.dataset.v); draft(); draw(); all('#maker .chip').find(x => x.dataset.f === b.dataset.f && x.dataset.v === b.dataset.v)?.focus({ preventScroll: true }); });
+    all('#maker .chip[data-f]').forEach(b => b.onclick = () => { tap(b.dataset.f, b.dataset.v); draft(); draw(); all('#maker .chip').find(x => x.dataset.f === b.dataset.f && x.dataset.v === b.dataset.v)?.focus({ preventScroll: true }); });
     all('#maker [data-num]').forEach(i => {
       let split0 = null;
       i.onfocus = () => { split0 = { ...T.r.split }; i.select(); };
@@ -235,9 +235,28 @@ export function makeTests(app) {
     const n = mockQueue().length; if (n < 50) return '';
     return `<div class="test now mock"><div><b>${MOCK}</b><span>${many(n, 'question')} in the ${esc(levelName(app.level()))} topic mix, ${many(paceFor(n), 'minute')}</span></div><p><button class="btn small primary" id="mock">Start</button></p></div>`;
   }
+  // Whole past exams for one level, with the ones to take next on top. Each can be taken in full, or as a shorter test in its topic mix.
+  let lv = null, more = false;
+  function exams() {
+    lv ||= app.level(); const list = examsAt([...S.sources.values()], app.questions(), app.sessions(), lv), first = pickExams(list), rest = list.filter(e => !first.includes(e));
+    if (!examsAt([...S.sources.values()], app.questions(), app.sessions(), app.level()).length && !list.length) return '';
+    const line = e => `<div class="test"><div><b>${esc(e.name)}</b><span>${e.best === null ? e.fresh === e.n ? 'All new to you' : `${e.fresh} of ${e.n} new to you` : `Taken, best ${e.best}%`}</span></div><p><button class="btn small${e === first[0] ? ' primary' : ''}" data-exam="${esc(e.id)}" data-n="${e.n}">Full, ${paceFor(e.n)} min</button><button class="btn small" data-exam="${esc(e.id)}" data-n="50">50</button><button class="btn small" data-exam="${esc(e.id)}" data-n="25">25</button></p></div>`;
+    return `<section class="exams"><h2>Recommended exams</h2><div class="chips" role="group" aria-label="Exam level">${Object.keys(BLUEPRINTS[ACTIVE_BLUEPRINT].levels).map(l => `<button type="button" class="chip" data-lv="${l}" aria-pressed="${l === lv}">${levelName(l)}</button>`).join('')}</div>
+      ${lv === app.level() ? mockRow() : ''}${first.map(line).join('') || '<p class="muted">No exams at this level yet.</p>'}${rest.length ? `<details class="fold" id="moreex" ${more ? 'open' : ''}><summary>More ${esc(levelName(lv))} exams<small>${rest.length}</small></summary>${rest.map(line).join('')}</details>` : ''}</section>`;
+  }
+  function takeExam(id, n) {
+    const src = S.sources.get(id), base = { ...BLANK, source: id, n, minutes: paceFor(n) }, make = r => buildTest(app.questions(), app.sessions(), r, { ratings: app.ratings() }).queue;
+    let r = { ...base, mix: 'any' }, queue = [];
+    if (n <= 50) { r = { ...base, mix: lv }; queue = make(r); if (queue.length < n) r = { ...base, mix: 'any' }; } // the level's topic mix, if this exam has enough of each
+    if (queue.length < n) queue = make(r);
+    start({ queue, r: { ...r, n: queue.length, minutes: paceFor(queue.length) }, name: n <= 50 ? `${src.name}, ${queue.length} questions` : src.name });
+  }
   const friendRow = () => '<div class="test"><div><b>Challenge a friend</b><span>Ten questions, the same for both of you</span></div><p><a class="btn small" href="#challenge">Open</a></p></div>';
   function bindShelf() {
     if ($('#mock')) $('#mock').onclick = () => { const queue = mockQueue(); start({ queue, r: { ...mock(), n: queue.length, minutes: paceFor(queue.length) }, name: MOCK }); };
+    all('#maker [data-lv]').forEach(b => b.onclick = () => { lv = b.dataset.lv; draw(); all('#maker [data-lv]').find(x => x.dataset.lv === lv)?.focus({ preventScroll: true }); });
+    all('#maker [data-exam]').forEach(b => b.onclick = () => takeExam(b.dataset.exam, +b.dataset.n));
+    if ($('#moreex')) $('#moreex').ontoggle = () => { more = $('#moreex').open; };
     const on = (k, fn) => all(`#maker [data-${k}]`).forEach(b => b.onclick = () => fn(b.dataset[k], b));
     on('resume', id => resume(id));
     on('end', (id, b) => { if (app.confirmInline(b, 'Tap again to hand it in')) { const s = S.sessions.get(id); S.practice = { session: s }; handIn(); } });

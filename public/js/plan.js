@@ -1,5 +1,6 @@
 // The Plan page: how much to cover before State, which days, what that makes each day,
 // and when to start. Also the calendar on Progress. app.js passes in its state and helpers, as it does for tests.js.
+import { COMPETITION } from './model.js';
 import { TARGETS, ALL_DAYS, ahead, beginsOn, choose, choiceOn, dayState, startOn } from './plan-model.js';
 
 const NAMES = { light: 'Light', medium: 'Medium', full: 'Full' };
@@ -87,15 +88,16 @@ export function makePlan(app) {
   function view() {
     const { p } = app.note(), next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
     if (!p.total) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
-    const over = p.daysLeft <= 0, t = p.today;
-    const line = over ? 'State is here, so there is nothing left to plan.' : !c ? `${many(p.daysLeft, 'day')} to State. Pick how much you want to cover.`
+    const none = COMPETITION.noDate, over = none || p.daysLeft <= 0, t = none ? null : p.today;
+    const line = none ? 'Add your competition date to plan your days.' : over ? `${COMPETITION.level} is here, so there is nothing left to plan. Pick your next level below.` : !c ? `${many(p.daysLeft, 'day')} to ${COMPETITION.level}. Pick how much you want to cover.`
       : next ? `Starts ${dayName(next.day)} with ${next.goal ? `${next.goal} questions` : 'a day off'}. Nothing is asked of you before then.`
       : t.off ? 'Today is a day off.' : t.goal ? `Today is ${t.goal}: ${t.fresh} new and ${many(t.review, 'review')}.` : 'Nothing is due today.';
     main.innerHTML = `
     <section class="band"><div class="wrap narrow plan">
       <h1>Plan</h1>
       <p class="lead">${line}</p>
-      ${missedLine(p)}
+      ${app.goal.pick()}
+      ${none ? '' : missedLine(p)}
       ${!over && t?.left ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep going' : 'Start today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
       ${over ? '' : `${options(p, days)}
       <h2>Study days</h2>
@@ -111,6 +113,7 @@ export function makePlan(app) {
   function bind(days, p) {
     if ($('#today')) $('#today').onclick = app.start;
     const again = sel => { const y = scrollY; view(); scrollTo(0, y); $(sel)?.focus({ preventScroll: true }); };
+    app.goal.bind(again);
     bindOptions(t => { again(`.picks3 [value="${t}"]`); });
     all('[data-day]').forEach(b => b.onclick = () => {
       const d = +b.dataset.day, now = days.includes(d) ? days.filter(x => x !== d) : [...days, d].sort();
