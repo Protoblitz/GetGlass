@@ -17,6 +17,8 @@ import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
+import { makePalette } from './palette.js';
+import { streak, dailyGoal } from './streak.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -376,9 +378,9 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Account', 'People'], tutoring: ['data', 'Account', 'Tutoring'] };
+const CRUMBS = { cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
-  $('#where').textContent = tab === 'data' ? 'Account' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
+  $('#where').textContent = tab === 'data' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
   el.hidden = !c; el.innerHTML = c ? `<a href="#${c[0]}">${c[1]}</a><span aria-hidden="true">/</span><span aria-current="page">${c[2]}</span>` : '';
 }
@@ -460,6 +462,7 @@ function viewToday() {
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
+  const daily = dailyGoal(S.meta.settings.daily), run = streak(sessions(), daily);
   if (pick) title = 'Pick your plan';
   else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice anyway'; }
   else if (!p.choice || days <= 0) title = 'Practice';
@@ -492,6 +495,8 @@ function viewToday() {
       <dl class="props">
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
+        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#data">Change goal</a></dd></div>` : ''}
+        ${run.days ? `<div><dt>${ICON.today}Streak</dt><dd>${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>
       ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
@@ -1264,8 +1269,16 @@ function viewProgress() {
 function viewData() {
   main.innerHTML = `
   <section class="band"><div class="wrap settings">
-    <h1>Your account</h1>
+    <h1>Your profile</h1>
     <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}</p>
+    <div class="panel">
+      <h2>About you</h2>
+      <label class="lbl">Your name <input type="text" id="pname" maxlength="20" autocomplete="nickname" value="${esc(S.meta.settings.nick || '')}"></label>
+      <p class="muted small">Filled in for you when you challenge a friend or join a chapter.</p>
+      <label class="lbl">Questions a day <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(S.meta.settings.daily)}"></label>
+      <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
+      ${GOAL.pick()}
+    </div>
     <div class="panel">
       <h2>Light or dark</h2>
       <div class="seg">${[['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
@@ -1315,6 +1328,10 @@ function viewData() {
     $('.hotkeys').hidden = !on;
   });
   $('#signout').onclick = signOut;
+  const mine = (field, value) => { S.meta.settings[field] = value; editMeta('settings', { [field]: value }).then(() => toast('Saved.')); };
+  $('#pname').onchange = e => { e.target.value = e.target.value.replace(/\s+/g, ' ').trim(); mine('nick', e.target.value); };
+  $('#pdaily').onchange = e => { e.target.value = dailyGoal(e.target.value); mine('daily', +e.target.value); };
+  GOAL.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); toast('Saved.'); });
   if ($('#erase')) $('#erase').onclick = async e => {
     if (!confirmInline(e.target, 'Click again. This can\'t be undone')) return;
     e.target.disabled = true;
@@ -1356,6 +1373,15 @@ const TESTS = makeTests({
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
+const PALETTE = makePalette({ esc,
+  allowed: () => S.loaded && !S.me?.guest && document.body.classList.contains('in'),
+  hotkeys: () => !!S.meta.settings.hotkeys,
+  topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(),
+  questions: () => questions().filter(scorable),
+  practise: t => startSession({ mode: 'adaptive', n: 10, ia: [t] }),
+  search: stem => { BANK.q = stem; BANK.page = 0; if (location.hash === '#bank') route(); else location.hash = 'bank'; },
+});
+$('#find').onclick = () => PALETTE.open();
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
