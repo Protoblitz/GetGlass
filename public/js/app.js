@@ -3,7 +3,7 @@ import {
   COMPETITION, BLUEPRINTS, ACTIVE_BLUEPRINT, IAS, scorable, mergeRecords, iaStats, recommend, pickQuestions,
   annotateAttempts, allAttempts, scoreSession, localISO, daysBetween, linkFamily, unlinkFamily, matchIA, iaFromPI,
   predictAreas, sortQuestions, nearIdentical, reviewPlan, reviewCounts, homeStats, resumeAt, shownChoices, showing, soundSession, openIA,
-  DIFFICULTIES, difficulty, examLevels, fits, repeated, DUPLICATES, applyTopicHints, adjustRatings, poolFor, NO_TOPIC, standings, slots, placeRetry, weakSkills, pickReason, countsIn, unsureKey, officialKey,
+  DIFFICULTIES, difficulty, examLevels, fits, repeated, DUPLICATES, applyTopicHints, adjustRatings, poolFor, NO_TOPIC, standings, slots, placeRetry, weakSkills, pickReason, countsIn, unsureKey, officialKey, setGoal,
 } from './model.js';
 import { STUDY } from './study-config.js';
 import { currentSession, offlineAccount, startDevice, pendingLogout, finishLogout, clearDevice, lockDevice, watchDevice, expired } from './device.js';
@@ -16,6 +16,10 @@ import { ALL_DAYS, joinGlasses, progress, toSave } from './plan-model.js';
 import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
+import { makeGoal } from './goal.js';
+import { makeSkills } from './skills.js';
+import { joinCode, makeChapter } from './chapter.js';
+import { makeRoleplay } from './roleplay.js';
 import { makeCards } from './cards.js';
 import { makeChallenge, linkCode } from './challenge.js';
 import { GUEST, isGuest, setGuest, moveGuest, followTabs, makeGuest } from './guest.js';
@@ -53,7 +57,7 @@ const ICON = {
 const EXPL_PROV = { source: 'Explanation from exam', user: 'Your note', 'original-demo': 'Written for this site', unofficial: 'Unofficial explanation' };
 const IA_PROV = { source: 'from file', 'pi-code': 'from its PI code', predicted: 'estimate', user: 'set by you' };
 const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard', none: 'Not rated' };
-const LEVEL_NAME = { Association: 'State' };
+const LEVEL_NAME = { State: 'Association' }; // the exams in the bank say State
 const rerate = () => { ({ ratings: RATINGS, moved: MOVED } = adjustRatings(questions(), sessions(), BASE)); };
 const ratedBy = q => { const m = MOVED.get(q.fp); return q.difficulty ? 'set by you' : m ? `the unofficial rating was ${DIFF[m.from].toLowerCase()}, but you got ${m.k} of ${m.n} like it right on the first try` : 'unofficial rating'; };
 
@@ -67,9 +71,9 @@ const diffOptions = (list, cur) => { const n = {}; for (const q of list) { const
   return `<option value="">Any difficulty</option>${[...DIFFICULTIES, 'none'].filter(d => n[d]).map(d => `<option value="${d}" ${cur === d ? 'selected' : ''}>${DIFF[d]} (${n[d]})</option>`).join('')}`; };
 const levelOptions = cur => `<option value="">Any exam level</option>${levelsHere().map(l => `<option value="${esc(l)}" ${cur === l ? 'selected' : ''}>${esc(LEVEL_NAME[l] || l)}</option>`).join('')}`;
 const MODES = {
-  adaptive: ['Smart pick', 'Reviews that are due, plus new ones on your weak topics that count most at State, State exams first.'],
-  mixed: ['Random', "Any question, shuffled. New ones come first, State exams before the rest."],
-  new: ['New to me', "Only ones you've never seen, State exams first."],
+  adaptive: ['Smart pick', 'Reviews that are due, plus new ones on your weak topics that count most on your exam. Exams at your level come first.'],
+  mixed: ['Random', "Any question, shuffled. New ones come first, starting with exams at your level."],
+  new: ['New to me', "Only ones you've never seen, starting with exams at your level."],
   missed: ['Missed', 'Ones you got wrong last time.'],
   unsure: ['Not sure', "Ones you guessed or weren't sure about last time."],
   due: ['Due for review', "Ones you missed, guessed on or haven't seen for a while."],
@@ -103,7 +107,7 @@ function showStatus(kind, msg) {
   if (kind === 'signedout' && S.loaded) toast('Sign in again to sync your saved answers.', true);
 }
 
-const guestHere = () => isGuest() && location.hash !== '#signin' && !linkCode();
+const guestHere = () => isGuest() && location.hash !== '#signin' && !linkCode() && !joinCode();
 async function getMe() {
   const last = offlineAccount(), initial = currentSession();
   try {
@@ -206,6 +210,7 @@ async function boot() {
     return;
   }
   if (linkCode()) { CHALLENGE.open(linkCode()); history.replaceState(null, '', '/#challenge'); }
+  if (joinCode()) { CHAPTER.open(joinCode()); history.replaceState(null, '', '/#chapter'); }
   S.loaded = true; nameTheme(); applyRemote(early.splice(0));
   document.body.classList.add('in');
   for (const x of S.sessions.values()) if (!x.endedAt && x.queue) x.idx = resumeAt(x);
@@ -225,7 +230,7 @@ function applyRemote(list) {
     const base = included[coll]?.get(id);
     const doc = value ?? (base ? structuredClone(base) : null);
     if (doc && coll === 'questions') fromLibrary(doc);
-    if (coll === 'meta') { if (doc) S.meta[id] = id === 'glasses' ? joinGlasses(S.meta[id], doc) : { ...S.meta[id], ...doc }; else if (id.startsWith('test_')) delete S.meta[id]; continue; }
+    if (coll === 'meta') { if (doc) S.meta[id] = id === 'glasses' ? joinGlasses(S.meta[id], doc) : { ...S.meta[id], ...doc }; else if (/^(test|rps?)_/.test(id)) delete S.meta[id]; continue; }
     const map = S[coll]; if (!map || doc && (coll === 'sessions' && !soundSession(doc) || coll === 'questions' && !keepQuestion(doc) || coll === 'sources' && RETIRED.has(id))) continue;
     const P = S.practice, cur = coll === 'sessions' && map.get(id);
     if (cur && cur.marks && doc?.marks) { // one test on two devices
@@ -339,7 +344,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
   let name = (location.hash || '#today').slice(1);
@@ -348,12 +353,12 @@ function route() {
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { people: 'data', test: 'practice', mistakes: 'progress', topics: 'progress', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
+  const tab = { people: 'data', test: 'practice', mistakes: 'progress', topics: 'progress', skills: 'practice', roleplay: 'practice', cards: 'progress', challenge: 'practice' }[name] || (ROUTES[name] ? name : 'today');
   document.querySelectorAll('nav a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
-  rerate();
-  fn();
+  setGoal(S.meta.settings); rerate();
+  fn(); CHAPTER.send();
   main.focus({ preventScroll: true });
 }
 // Works out today, saves finished days, and says when one is done.
@@ -404,12 +409,12 @@ function viewToday() {
     if ($('#sample')) $('#sample').onclick = () => trySamples(20);
     return;
   }
-  const h = homeStats(scored(), sessions()), { p } = note(), t = p.today, days = h.daysLeft, share = h.total ? h.learned / h.total : 0;
+  const h = homeStats(scored(), sessions()), { p } = note(), t = p.today, days = COMPETITION.noDate ? h.daysLeft = 0 : h.daysLeft, share = h.total ? h.learned / h.total : 0;
   // A set from today carries on with the main button. Older ones wait in a row, so they can't hold up today.
   const sets = waitingSets(), set = sets.find(s => localISO(new Date(lastAt(s))) === localISO()) || null;
   const flagged = questions().filter(q => q.flagged && scorable(q)).length;
   const exam = recommend(iaStats(scored(), sessions(), level())).ranked.sort((a, b) => b.items - a.items).slice(0, 5);
-  const until = days > 0 ? `in ${many(days, 'day')}` : days === 0 ? 'starts today' : 'is over';
+  const until = COMPETITION.noDate ? '<a href="#plan">Add your date</a>' : days > 0 ? `in ${many(days, 'day')}` : days === 0 ? 'starts today' : 'is over';
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
@@ -425,7 +430,7 @@ function viewToday() {
   }
   if (set) { go = 'Resume'; line = `You're on question ${set.idx + 1}${set.endless ? '' : ` of ${set.queue.length}`}`; }
 
-  // The last week before State: one short set a day on the weakest topics, the same ones the graph below shows.
+  // The last week before the exam: one short set a day on the weakest topics, the same ones the graph below shows.
   const weak = days > 0 && days <= WARM.days ? h.topics.slice(0, WARM.topics).map(t => t.ia) : [];
   const warm = weak.length && !sessions().some(s => s.label === WARMUP && s.items?.length && localISO(new Date(lastAt(s))) === localISO()) ? warmup(questions(), sessions(), weak) : [];
   const row = (attrs, what, more) => `<li><button ${attrs}><b>${what}</b><span>${more}</span></button></li>`;
@@ -443,11 +448,11 @@ function viewToday() {
       ${glass(share)}
       <h1>${title}</h1>
       <dl class="props">
-        <div><dt>${ICON.day}State</dt><dd>${until}</dd></div>
+        <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>
-      ${pick ? `<p class="sub">How much do you want to cover before State? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
+      ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
         : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>`}
       ${pick ? '' : `${PLANNER.missedLine(p)}${list && `<ul class="list">${list}</ul>`}`}
     </div>
@@ -876,6 +881,7 @@ function viewBank() {
   <section class="band"><div class="wrap">
     <div class="row between headrow"><h1>Questions</h1><a class="btn small" href="#topics">Topic map</a></div>
     <input id="bq" type="search" placeholder="Search ${many(c.unique, 'question')}" value="${esc(BANK.q)}" aria-label="Search">
+    ${levelsHere().length > 1 ? `<div class="chips lvls" role="group" aria-label="Exam level">${[['', 'All levels'], ...levelsHere().filter(l => l !== DUPLICATES).map(l => [l, LEVEL_NAME[l] || l]), ...(levelsHere().includes(DUPLICATES) ? [[DUPLICATES, 'On more than one exam']] : [])].map(([v, l]) => `<button type="button" class="chip" data-lvl="${esc(v)}" aria-pressed="${BANK.exam === v}">${esc(l)}</button>`).join('')}</div>` : ''}
     <div id="stand"></div>
     <details class="fold" id="bfold" ${BANK.fold ? 'open' : ''}><summary>Filter and sort${set ? `<small>${set} on</small>` : ''}</summary><div class="filters">
       <select id="bia" aria-label="Topic"><option value="">All topics</option>${S.sources.size ? `<option value="__none" ${BANK.ia === '__none' ? 'selected' : ''}>No topic</option>` : ''}${IAS.map(a => `<option ${BANK.ia === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
@@ -925,6 +931,7 @@ function viewBank() {
     const re = $('#resort'); if (re) re.onclick = async () => { re.disabled = true; await sortNewAreas(true); viewBank(); };
   };
   const board = () => { $('#board').innerHTML = areaBoard(); bindBoard(); }; // counts follow the difficulty and exam level filters
+  document.querySelectorAll('[data-lvl]').forEach(b => b.onclick = () => { BANK.exam = b.dataset.lvl; BANK.page = 0; const v = b.dataset.lvl; viewBank(); [...document.querySelectorAll('[data-lvl]')].find(x => x.dataset.lvl === v)?.focus({ preventScroll: true }); });
   const ls = $('#link-sure'); if (ls) ls.onclick = async () => {
     ls.disabled = true;
     const ch = new Map(); for (const p of sure) for (const q of linkFamily(questions(), p.a, p.b)) ch.set(q.id, q);
@@ -1033,7 +1040,7 @@ function rowHTML(q) {
   return `<li class="qrow ${open ? 'open' : ''}">
     <button class="qsum" data-id="${esc(q.id)}" aria-expanded="${open}">
       <span class="qt">${esc(q.stem || '(no question text)')}</span>
-      <span class="qm"><span class="tag"><i class="dotk ${standOf(q)}"></i>${STAND[standOf(q)]}</span>${tries.length ? `<span class="tries" role="img" aria-label="Your last tries: ${tries.slice(-6).map(x => x ? 'right' : 'wrong').join(', ')}">${tries.slice(-6).map(x => x ? ICON.check : ICON.cross).join('')}</span>` : ''}${back ? `<span class="tag">${back}</span>` : ''}${pc === 'warn' || pc === 'bad' ? `<span class="pill ${pc}">${esc(pl)}</span>` : ''}${q.ia && BANK.sort !== 'area' ? `<span class="tag">${esc(q.ia)}</span>` : ''}${difficulty(q, RATINGS) ? `<span class="tag">${DIFF[difficulty(q, RATINGS)]}</span>` : ''}${q.flagged ? '<span class="pill warn">Flagged</span>' : ''}${occ.length > 1 ? `<span class="tag">On ${occ.length} exams</span>` : ''}</span>
+      <span class="qm"><span class="tag"><i class="dotk ${standOf(q)}"></i>${STAND[standOf(q)]}</span>${tries.length ? `<span class="tries" role="img" aria-label="Your last tries: ${tries.slice(-6).map(x => x ? 'right' : 'wrong').join(', ')}">${tries.slice(-6).map(x => x ? ICON.check : ICON.cross).join('')}</span>` : ''}${back ? `<span class="tag">${back}</span>` : ''}${pc === 'warn' || pc === 'bad' ? `<span class="pill ${pc}">${esc(pl)}</span>` : ''}${q.ia && BANK.sort !== 'area' ? `<span class="tag">${esc(q.ia)}</span>` : ''}${difficulty(q, RATINGS) ? `<span class="tag">${DIFF[difficulty(q, RATINGS)]}</span>` : ''}${q.flagged ? '<span class="pill warn">Flagged</span>' : ''}${examLevels(q).map(l => `<span class="tag lv">${esc(LEVEL_NAME[l] || l)}</span>`).join('')}${occ.length > 1 ? `<span class="tag">On ${occ.length} exams</span>` : ''}</span>
     </button>
     ${open ? editorHTML(q, occ, attempts) : ''}
   </li>`;
@@ -1189,7 +1196,7 @@ function viewProgress() {
       ${repeat.length ? `<div><b>${pct(right(repeat), repeat.length)}</b><span>right when it came back</span></div>` : ''}
     </div>
     ${questions().some(q => scorable(q) && !officialKey(q)) ? `<label class="chk"><input type="checkbox" id="official" ${officialOnly() ? 'checked' : ''}> Count only questions with an official answer key, here and on Home</label>` : ''}
-    ${(l => l && `<ul class="list go1">${l}</ul>`)(TOPIC_MAP.link() + MISTAKES.link() + CARDS.link())}
+    ${(l => l && `<ul class="list go1">${l}</ul>`)(TOPIC_MAP.link() + SKILLS.link() + MISTAKES.link() + CARDS.link())}
     <div class="ev two"><div>${side([
     ['Study days', '', '<div id="cal"></div>'],
     tests.length && testScores(tests),
@@ -1203,7 +1210,7 @@ function viewProgress() {
   </div></section>`;
   document.querySelectorAll('[data-skill]').forEach(b => b.onclick = () => { const x = skill[+b.dataset.skill]; startSession({ mode: 'mixed', n: Math.min(20, x.ids.length), only: new Set(x.ids), label: x.name }); });
   $('#official')?.addEventListener('change', e => { S.meta.settings.official = e.target.checked; saveMeta(S.meta.settings); const y = scrollY; viewProgress(); scrollTo(0, y); $('#official')?.focus({ preventScroll: true }); });
-  $('#lvl')?.addEventListener('change', e => { S.meta.settings.level = e.target.value; saveMeta(S.meta.settings); const y = scrollY; viewProgress(); scrollTo(0, y); });
+  $('#lvl')?.addEventListener('change', e => { S.meta.settings.level = e.target.value; setGoal(S.meta.settings); saveMeta(S.meta.settings); const y = scrollY; viewProgress(); scrollTo(0, y); });
   PLANNER.showCalendar(p); drawGraphs({ tests }); bindStart();
 }
 
@@ -1214,7 +1221,7 @@ function viewData() {
   main.innerHTML = `
   <section class="band"><div class="wrap narrow">
     <h1>Your account</h1>
-    ${S.me.admin ? '<p><a class="btn" href="#people">See who has signed in</a></p>' : ''}
+    <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}</p>
     <div class="panel">
       <h2>Light or dark</h2>
       <div class="seg">${[['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
@@ -1227,7 +1234,7 @@ function viewData() {
     </div>
     <div class="panel">
       <h2>Where it's saved</h2>
-      <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers.</p>
+      <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
       <p class="row"><button class="btn" id="signout">Sign out</button></p>
     </div>
     <div class="panel">
@@ -1288,17 +1295,32 @@ function viewData() {
   $('#restore').onchange = e => { const file = e.target.files[0]; e.target.value = ''; restoreFile(file); };
 }
 
+// One-on-one tutoring is booked on another site (TUTORING_URL), so this page only explains it and links there.
+async function viewTutoring() {
+  const show = html => { if (location.hash === '#tutoring') main.innerHTML = `<section class="band"><div class="wrap narrow"><h1>Tutoring</h1>${html}</div></section>`; };
+  show('<p class="muted">Loading…</p>'); let url; try { ({ url } = await api('GET', '/tutoring')); } catch (e) { return show(`<p class="note bad">${esc(e.status === 0 ? 'Booking needs internet.' : e.message)}</p>`); }
+  if (!url) return show(`<p class="lead">One-on-one sessions aren't open yet.</p>${S.me.admin ? '<p class="muted">To open them, set TUTORING_URL in the hosting settings to your booking page.</p>' : '<p>Until then, your topic map shows what to work on.</p>'}<p><a class="btn" href="#topics">Open topic map</a></p>`);
+  const weak = weakSkills(scored(), sessions(), 3);
+  show(`<p class="lead">Book a one-on-one session with a DECA tutor.</p>
+    ${weak.length ? `<h2>Good things to bring up</h2><ul>${weak.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : ''}
+    <p class="row"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Pick a time</a></p>
+    <p class="muted small">Booking opens on another site. If you're under 18, ask a parent or your advisor first. Nothing from GetGlass is sent there.</p>`);
+}
 const TESTS = makeTests({
   S, $, main, esc, many, toast, fmtDate, confirmInline, ICON, DIFF, MODES, LEVEL_NAME, NO_AREA, questions, sessions, level, levelsHere,
   editQ, saveSession, saveMeta, startSession, leaveSet, finish, bindNums, crossed, cross, outBtn, numsPanel, countBtn, counts, leftOut, keyNote, shareSet: keepMix, letter, toStem, ratings: () => RATINGS,
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
 });
+const GOAL = makeGoal({ S, $, esc, saveMeta });
+const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
+const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
+const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
 const MISTAKES = makeMistakes({ S, $, main, esc, many, questions, scored, sessions, startSession, noArea: NO_AREA });
 const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSession, level, LEVEL_NAME });
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
-const PLANNER = makePlan({ S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
+const PLANNER = makePlan({ goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
 globalThis.appStarted = true; // js/offline.js checks this
 // Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {

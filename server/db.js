@@ -58,7 +58,27 @@ create table if not exists plays (
   answers jsonb not null,
   at timestamptz not null default now(),
   primary key (code, email)
-);`;
+);
+-- A chapter belongs to the advisor who made it. People ask to join with its link, and count once the advisor lets them in.
+create table if not exists chapters (
+  id bigserial primary key,
+  code text not null unique,
+  email text not null unique references members(email) on delete cascade,
+  name text not null,
+  advisor text not null,
+  at timestamptz not null default now()
+);
+create table if not exists chapter_members (
+  id bigserial primary key,
+  chapter bigint not null references chapters(id) on delete cascade,
+  email text not null unique references members(email) on delete cascade,
+  name text not null,
+  ok boolean not null default false,
+  stats jsonb,
+  stats_at timestamptz,
+  at timestamptz not null default now()
+);
+create index if not exists chapter_members_chapter on chapter_members(chapter);`;
 
 export function getPool() {
   if (!pool) {
