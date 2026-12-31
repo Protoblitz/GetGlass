@@ -77,7 +77,7 @@ export function makeTests(app) {
   const autoName = () => { const r = T.r; return `${r.source ? S.sources.get(r.source)?.name || 'Exam' : r.mix === 'custom' ? 'My mix' : mixes().find(m => m[0] === r.mix)[1]}, ${many(T.queue.length, 'question')}`; };
 
   // One tab, two modes, told apart by when the answers show.
-  function tabs(on) { return `<h1 class="unseen">Practice</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
+  function tabs(on) { return `<h1>${{ practice: 'Practice', test: 'Mock tests', roleplay: 'Roleplay' }[on] || 'Flashcards'}</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
 
   function view() {
     if (!app.questions().some(scorable)) {
