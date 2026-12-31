@@ -47,4 +47,7 @@ assert.equal(await p.evaluate(() => document.documentElement.dataset.glass), 'go
 await p.goto(U + '#pairs'); await p.click('[data-term] >> nth=0'); await p.click('#next'); assert.match(await p.innerText('main'), /2 of 14/); console.log('ok  confusing pairs');
 await p.goto(U + '#plan'); await p.fill('#mixname', 'Mine'); await p.click('#keepmix'); await p.click('[data-group=all]'); await p.click('[data-preset="0"]'); assert.equal(await p.isChecked('[data-group=District]'), true); console.log('ok  a saved plan mix comes back');
 await p.goto(U + '#test'); await p.click('#examday'); await p.waitForSelector('.clock'); assert.equal(await p.locator('#quit').count(), 0); console.log('ok  exam day has no Exit button');
+await p.goto(U + '#who'); await p.waitForSelector('#wpub:not([disabled])'); await p.click('#wpub'); await p.waitForFunction(() => /\?u=/.test(document.querySelector('#wlink').textContent));
+await p.fill('#wname', handle); await p.click('#wgo'); await p.waitForFunction(() => /answered/.test(document.querySelector('#wout').textContent)); console.log('ok  a public profile is found by username');
+await p.goto(U + '#chapter'); await p.fill('#cname', 'Central DECA'); await p.click('#make'); await p.waitForSelector('#settask'); await p.fill('#tdue', '2027-01-20'); await p.click('#settask'); await p.waitForSelector('#cleartask'); console.log('ok  an advisor sets an assignment');
 assert.deepEqual(errors, []); await b.close();

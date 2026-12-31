@@ -22,6 +22,7 @@ import { streak, dailyGoal } from './streak.js';
 import { makeProfile, applyLook, startPage, cardOrder } from './profile.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
+import { makeSocial, whoCode } from './social.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -225,6 +226,7 @@ async function boot() {
     return;
   }
   if (linkCode()) { CHALLENGE.open(linkCode()); history.replaceState(null, '', '/#challenge'); }
+  if (whoCode()) { SOCIAL.open(whoCode()); history.replaceState(null, '', '/#who'); }
   if (joinCode()) { CHAPTER.open(joinCode()); history.replaceState(null, '', '/#chapter'); }
   S.loaded = true; nameTheme(); applyRemote(early.splice(0));
   document.body.classList.add('in');
@@ -362,7 +364,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, pairs: () => PAIRS_PAGE.view(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, pairs: () => PAIRS_PAGE.view(), who: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
   if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
@@ -373,7 +375,7 @@ function route() {
     if (name !== 'practice' || !S.practice) name = 'today';
   }
   const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { pairs: 'skills', people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
+  const tab = { who: 'data', reports: 'data', pairs: 'skills', people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
   document.querySelectorAll('#sections a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   placeInShell(name, tab);
   document.body.classList.remove('studying');
@@ -383,7 +385,7 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { pairs: ['skills', 'Flashcards', 'Confusing pairs'], cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
+const CRUMBS = { who: ['data', 'Profile', 'Find someone'], reports: ['data', 'Profile', 'Reports'], pairs: ['skills', 'Flashcards', 'Confusing pairs'], cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'data' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
@@ -531,9 +533,16 @@ function homeCards(h, exam) {
     score: () => { const p = predicted(iaStats(scored(), sessions(), level()).rows); return card('Predicted score', p ? `<p><b class="big">${p.score}</b> out of 100 <span class="muted">likely ${p.low} to ${p.high}</span></p><p class="muted small">An estimate from your first tries, weighted by topic. It isn't an official score.</p>` : '<p class="muted">Shows after 30 first tries.</p>'); },
     graphs: () => S.meta.settings.graphs === false ? '' : graphs(h, exam),
   };
-  return `<div class="cards">${cardOrder(S.meta.settings).filter(k => !hide.includes(k)).map(k => make[k]()).join('')}</div>`;
+  const setup = !S.meta.settings.setup && !sessions().some(s => s.items?.length) ? card('Set up in three steps', `<p class="muted">1. What you're getting ready for</p>${GOAL.pick()}<p class="muted">2. Questions a day</p><div class="chips">${[5, 10, 20, 40].map(n => `<button type="button" class="chip" data-daily="${n}" aria-pressed="${dailyGoal(S.meta.settings.daily) === n}">${n}</button>`).join('')}</div>
+    <label class="lbl">3. Your name <input type="text" id="sname" maxlength="40" autocomplete="name" value="${esc(S.meta.settings.nick || '')}"></label><p><button class="btn small primary" id="setupdone">Done</button></p>`) : '';
+  return `<div class="cards">${setup}${cardOrder(S.meta.settings).filter(k => !hide.includes(k)).map(k => make[k]()).join('')}</div>`;
 }
 function bindCards() {
+  const keep = fields => { Object.assign(S.meta.settings, fields); editMeta('settings', fields); };
+  GOAL.bind(() => route());
+  document.querySelectorAll('[data-daily]').forEach(b => b.onclick = () => { keep({ daily: +b.dataset.daily }); route(); });
+  if ($('#sname')) $('#sname').onchange = e => keep({ nick: e.target.value.replace(/\s+/g, ' ').trim() });
+  if ($('#setupdone')) $('#setupdone').onclick = () => { keep({ setup: true }); route(); };
   if ($('#drill')) $('#drill').onclick = () => startSession({ mode: 'adaptive', n: 10, ia: weakTopics() });
   if ($('#quick')) $('#quick').onclick = () => startSession({ mode: 'adaptive', n: quickSize(sessions()) });
 }
@@ -719,6 +728,7 @@ function viewPractice() {
         ${others.length ? `<details class="more"><summary>Why the other${others.length > 1 ? 's are' : ' is'} wrong</summary><ul>${others.map(c => `<li><b>${esc(c.text)}:</b> ${esc(dis[c.key])}</li>`).join('')}</ul></details>` : ''}
         <details class="more" ${q.notes ? 'open' : ''}><summary>${q.notes ? 'Your note' : 'Add a note'}</summary><textarea id="note" rows="2" aria-label="Your note on this question" placeholder="In your own words: why is the answer right?">${esc(q.notes)}</textarea><p></p></details>
         <details class="more"><summary>About this question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
+        ${S.me.guest ? '' : '<details class="more"><summary>Report this question</summary><p><input type="text" id="rtext" maxlength="300" aria-label="What is wrong" placeholder="Wrong answer, typo, unclear…"> <button class="btn small" id="rsend">Send</button></p><p class="muted small">Goes to the site owner with your email.</p></details>'}
       </div>
       <div class="act"><button class="btn primary" id="next">${past ? `Back to question ${s.idx + 1}` : s.idx + 1 < s.queue.length ? 'Next question' : 'See results'}</button></div>` : `
       <div class="act how"><p id="howsure"><span>How sure are you?</span>${s.endless || s.idx + 1 < s.queue.length ? '<button class="guess" id="skip" title="Come back to this one later">Skip</button>' : ''}</p><div class="sure3" role="group" aria-labelledby="howsure">${[['guess', 'Guess'], ['unsure', 'Unsure'], ['sure', 'Sure']].map(([v, l]) => `<button class="btn${picked && v === 'sure' ? ' primary' : ''}" data-sure="${v}" ${picked ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`}
@@ -741,6 +751,7 @@ function viewPractice() {
   if ($('#done')) $('#done').onclick = () => { keepNote(q); S.showNums = false; finish(); scrollTo(0, 0); };
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
+  if ($('#rsend')) $('#rsend').onclick = async () => { try { await api('POST', '/report', { qid: q.id, stem: q.stem, reason: $('#rtext').value }); $('#rtext').value = ''; toast('Reported.'); } catch (e) { toast(e.status === 0 ? 'Reporting needs internet.' : e.message, true); } };
   document.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { keepNote(q); const item = s.items[s.items.length - 1]; item.why = b.dataset.why; saveSession(s); viewPractice(); $(`[data-why="${item.why}"]`).focus({ preventScroll: true }); });
 }
 
@@ -1309,7 +1320,7 @@ function viewData() {
     <div class="panel">
       <h2 id="sec-account">Where it's saved</h2>
       <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
-      <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}<button class="btn" id="signout">Sign out</button></p>
+      <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#who">Public profiles</a>${S.me.admin ? '<a class="btn" href="#reports">Reported questions</a>' : ''}${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}<button class="btn" id="signout">Sign out</button></p>
     </div>
     <div class="panel">
       <h2>Use it without internet</h2>
@@ -1388,9 +1399,13 @@ const TESTS = makeTests({
 });
 const GOAL = makeGoal({ S, $, esc, saveMeta });
 const PAIRS_PAGE = makePairs({ $, main, esc });
+const SOCIAL = makeSocial({ S, $, main, esc, toast, editMeta, card: () => {
+  const set = S.meta.settings, learned = homeStats(scored(), sessions()).learned, run = streak(sessions(), dailyGoal(set.daily), new Date(), !!set.freeze).days, answered = sessions().flatMap(s => s.items || []).filter(i => i.choice).length;
+  return { name: set.nick || '', bio: set.bio || '', streak: run, answered, badges: [run >= 7 && '7 day streak', run >= 30 && '30 day streak', answered >= 100 && '100 answered', answered >= 1000 && '1,000 answered', learned >= 500 && '500 learned'].filter(Boolean) };
+} });
 const PROFILE = makeProfile({ api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
-const CHAPTER = makeChapter({ S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
+const CHAPTER = makeChapter({ practice: ia => startSession({ mode: 'adaptive', n: 20, ia: [ia] }), topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(), S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
 const MISTAKES = makeMistakes({ S, $, main, esc, many, questions, scored, sessions, startSession, noArea: NO_AREA });
 const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSession, level, LEVEL_NAME });
