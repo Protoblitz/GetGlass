@@ -30,7 +30,9 @@ await p.fill('#pbio', 'Going to ICDC'); await p.press('#pbio', 'Tab'); await p.f
 const png = await p.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
 const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pphoto')]); await chooser.setFiles({ name: 'me.png', mimeType: 'image/png', buffer: png }); await p.waitForSelector('.who img.avatar'); await p.waitForTimeout(1500);
 await p.reload(); await p.waitForSelector('.who img.avatar'); await p.waitForFunction(h => document.querySelector('#puser').value === h, handle);
-assert.match(await p.innerText('.card'), /Going to ICDC[\s\S]*Central High · Grade 11/); console.log('ok  username, photo and details are saved');
+assert.match(await p.innerText('.card'), /Central High · Grade 11[\s\S]*Going to ICDC/); console.log('ok  username, photo and details are saved');
+assert.equal(await p.locator('.flamecard .flame').count(), 1); assert.equal(await p.locator('.badges li').count(), 10); assert.ok(await p.locator('.heat i').count() > 100);
+const knob = await p.locator('[data-switch=calm]').boundingBox(); assert.ok(Math.abs(knob.width / knob.height - 40 / 24) < .05, 'the toggle keeps its shape'); console.log('ok  flame, achievements, study calendar and toggles');
 assert.equal(await p.locator('#gear svg').count(), 1); assert.equal(await p.locator('#find, #palette').count(), 0); console.log('ok  three icons, no search');
 await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(U + '#plan'); await p.waitForSelector('.incl');
 const total = () => p.innerText('.inplan b'), every = await total();
@@ -47,7 +49,9 @@ const spot = id => p.locator(`[data-w=${id}]`).evaluate(el => ['--x', '--y', '--
 const was = await spot('countdown'), grip = await p.locator('[data-grab=countdown]').boundingBox(), to = await p.locator('[data-w=today]').boundingBox();
 await p.mouse.move(grip.x + 10, grip.y + 10); await p.mouse.down(); await p.mouse.move(to.x + 20, to.y + 20, { steps: 12 }); await p.mouse.up();
 assert.notDeepEqual(await spot('countdown'), was); assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]);
-await p.click('[data-size=quick]'); const size = (await spot('quick')).slice(2); await p.click('[data-drop=score]'); assert.equal(await p.locator('[data-w=score]').count(), 0);
+const corner = await p.locator('[data-sizer=quick]').boundingBox(), narrow = (await spot('quick')).slice(2);
+await p.mouse.move(corner.x + 16, corner.y + 16); await p.mouse.down(); await p.mouse.move(corner.x + 450, corner.y + 160, { steps: 12 }); await p.mouse.up();
+const size = (await spot('quick')).slice(2); assert.ok(size[0] > narrow[0] && size[1] > narrow[1], `resized ${narrow} to ${size}`); await p.click('[data-drop=score]'); assert.equal(await p.locator('[data-w=score]').count(), 0);
 await p.focus('[data-grab=streak]'); const before = await spot('streak'); await p.keyboard.press('ArrowRight'); assert.notDeepEqual(await spot('streak'), before);
 await p.click('#bdone'); await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('.board');
 assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]); assert.deepEqual((await spot('quick')).slice(2), size); assert.equal(await p.locator('[data-w=score]').count(), 0);

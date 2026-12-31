@@ -2,6 +2,7 @@
 // so it follows you to each device. The account and data panels come after it.
 import { COMPETITION } from './model.js';
 import { streak, dailyGoal } from './streak.js';
+import { flame, tier, achievements, bestStreak, activity } from './flair.js';
 import { ics, offer } from './reminder.js';
 
 export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
@@ -30,7 +31,7 @@ export const startPage = s => STARTS.some(([v]) => v && v === s?.start) ? s.star
 const initial = (s, email) => (s.nick || email || '?').trim().charAt(0).toUpperCase();
 export const face = (s, email) => FACES.includes(s.face) && s.face ? s.face : initial(s, email);
 
-export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api }) {
+export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api, strengths, tests }) {
   const set = () => S.meta.settings;
   let mine = null; // { email, username }: the server keeps usernames, so no two are alike
   const username = () => mine?.email === S.me.email ? mine.username : '';
@@ -50,18 +51,30 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       ...(days > 0 ? [[days, `days to ${COMPETITION.level}`]] : []),
     ];
   }
+  // The streak's flame, every achievement, the last weeks of study and the strongest topics.
+  function showcase() {
+    const goalN = dailyGoal(set().daily), now = streak(sessions(), goalN, new Date(), !!set().freeze).days, t = tier(now), best = Math.max(now, bestStreak(sessions(), goalN));
+    const items = sessions().flatMap(s => s.items || []).filter(i => i.choice), right = items.length >= 50 ? Math.round(items.filter(i => i.correct).length / items.length * 100) : 0;
+    const got = achievements({ answered: items.length, best, learned: learned(), sharp: right, tests: tests() }), top = strengths();
+    return `<div class="flamecard f-${t.key}">${flame(now, 'huge')}<div><p class="name">${now} day streak</p><p class="muted">${t.name}. Best: ${best}.</p>
+        ${t.next ? `<div class="meter" role="progressbar" aria-label="Toward ${t.next.name}" aria-valuemin="0" aria-valuemax="${t.next.days}" aria-valuenow="${now}"><i style="width:${now / t.next.days * 100}%"></i></div><p class="muted small">${t.next.days - now} more for ${t.next.name}</p>` : '<p class="muted small">The top flame. Keep it lit.</p>'}</div></div>
+      <h2>Achievements <span class="muted small">${got.filter(a => a.done).length} of ${got.length}</span></h2>
+      <ul class="badges">${got.map(a => `<li class="${a.done ? 'got' : ''}"><span aria-hidden="true">${a.icon}</span><b>${a.name}</b><small>${a.done ? 'Earned' : `${a.have.toLocaleString()} of ${a.need.toLocaleString()}`}</small></li>`).join('')}</ul>
+      <h2>Study days</h2><div class="heat" role="img" aria-label="Answers each day for the last 16 weeks">${activity(sessions(), goalN).map(d => `<i class="h${d.heat}" title="${d.day}: ${d.n} answered"></i>`).join('')}</div>
+      ${top.length ? `<h2>Strongest topics</h2><ul class="tp">${top.map(r => `<li><div><b>${esc(r.ia)}</b><i class="bar"><i style="width:${r.k / r.n * 100}%"></i></i><span>${r.k} of ${r.n}</span></div></li>`).join('')}</ul>` : ''}`;
+  }
   const html = () => `
     <div class="card">
       <div class="who">
         ${picture('big')}
         <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p>
-        <p class="muted" id="who-user">${username() ? '@' + esc(username()) : 'No username yet'}</p>
-        <p class="muted">${esc(S.me.email)}</p></div>
+        <p class="muted"><span id="who-user">${username() ? '@' + esc(username()) : 'No username yet'}</span>${set().event ? ` <span class="pill event">${esc(set().event)}</span>` : ''}</p>
+        <p class="muted small">${[set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade), S.me.email].filter(Boolean).map(esc).join(' · ')}</p></div>
       </div>
       ${set().bio ? `<p class="bio">${esc(set().bio)}</p>` : ''}
-      <p class="muted small">${[set().event, set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade)].filter(Boolean).map(esc).join(' · ')}</p>
     </div>
     <ul class="stats">${stats().map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>
+    ${showcase()}
     <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['study', 'Study goals'], ['look', 'Appearance'], ['account', 'Account and data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
     <div class="panel" id="sec-about">
       <h2>Profile</h2>
