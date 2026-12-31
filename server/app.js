@@ -92,7 +92,7 @@ const cleanStats = s => ({
   topics: (Array.isArray(s?.topics) ? s.topics : []).slice(0, 30).filter(t => Array.isArray(t) && typeof t[0] === 'string').map(t => [t[0].slice(0, 60).toWellFormed(), Math.min(count(t[1]), count(t[2])), count(t[2])]),
 });
 const words = (v, max) => String(v ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed();
-const cleanCard = c => ({ name: words(c?.name, 40), bio: words(c?.bio, 160), streak: count(c?.streak, 9999), answered: count(c?.answered), badges: (Array.isArray(c?.badges) ? c.badges : []).slice(0, 6).map(b => words(b, 30)).filter(Boolean) });
+const cleanCard = c => ({ name: words(c?.name, 40), event: words(c?.event, 60), face: [...words(c?.face, 4)].slice(0, 1).join(''), photo: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,60000}$/.test(c?.photo) ? c.photo : '', bio: words(c?.bio, 160), streak: count(c?.streak, 9999), answered: count(c?.answered), badges: (Array.isArray(c?.badges) ? c.badges : []).slice(0, 6).map(b => words(b, 30)).filter(Boolean) });
 // Only members who chose to be on it, by username where they have one.
 async function weekBoard(chapter, me) {
   const { rows } = await query(`select x.email, coalesce(m.username, x.name) as name, coalesce((x.stats->>'week')::int, 0) as week from chapter_members x join members m using (email)
@@ -157,11 +157,19 @@ const routes = {
     await query('update members set public = $2, card = $3 where email = $1', [me.email, on, on ? cleanCard(body.card) : null]);
     return { public: on, username: m.username || '' };
   } },
+  // Everyone who turned their public profile on, newest activity first.
+  'GET /people': { async run({ url, me }) {
+    await limit('people:' + me.email, 300, 60, 'That\'s a lot of searching. Try again in an hour.');
+    const q = String(url.searchParams.get('q') || '').trim().replace(/^@/, '').toLowerCase().slice(0, 40).replace(/[\\%_]/g, '\\$&');
+    const { rows } = await query(`select username, card from members where public and active and username is not null and ($1 = '' or username like '%' || $1 || '%' or lower(card->>'name') like '%' || $1 || '%')
+      order by last_seen desc nulls last, username limit 50`, [q]);
+    return { list: rows.map(r => ({ username: r.username, card: cleanCard(r.card) })) };
+  } },
   'GET /u': { async run({ url, me }) {
     await limit('who:' + me.email, 60, 60, 'That\'s a lot of look-ups. Try again in an hour.');
-    const { rows: [m] } = await query('select username, card from members where username = $1 and public and active', [String(url.searchParams.get('name') || '').toLowerCase()]);
+    const { rows: [m] } = await query('select email, username, card from members where username = $1 and public and active', [String(url.searchParams.get('name') || '').toLowerCase()]);
     if (!m) throw new Http(404, 'No public profile has that username.');
-    return { username: m.username, card: cleanCard(m.card) };
+    return { username: m.username, card: cleanCard(m.card), you: m.email === me.email };
   } },
 
   'POST /report': { async run({ me, body }) {

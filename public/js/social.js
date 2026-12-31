@@ -1,45 +1,64 @@
-// What people choose to share: a public profile (#who), and, for the site owner, reported questions (#reports).
-// Nothing is shared until someone turns it on, and only signed-in people can look anyone up.
+// People (#people is the owner's account list, so this is #who): a list of those who turned their public profile on,
+// and each person's page at #who/username. Also the owner's list of reported questions (#reports).
+// Nothing is shared until someone turns it on, and only signed-in people can see it.
 import { api } from './store.js';
 
 export const whoCode = () => { const u = new URLSearchParams(location.search).get('u') || ''; return /^[a-z0-9_]{3,20}$/.test(u) ? u : ''; };
+const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
-export function makeSocial({ S, $, main, esc, toast, editMeta, card }) {
-  let name = '';
+export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
+  let name = '', find = '';
   const page = html => { main.innerHTML = `<section class="band"><div class="wrap narrow">${html}</div></section>`; };
-  const fail = e => toast(e.status === 0 ? 'This needs internet.' : e.message, true);
-  async function view() {
-    page(`<h1>Find someone</h1><label class="lbl">Username <input type="text" id="wname" maxlength="21" autocapitalize="none" spellcheck="false" value="${esc(name)}"></label><p><button class="btn primary" id="wgo">Look up</button></p><div id="wout" role="status"></div>
-      <h2>Your public profile</h2><p class="muted">When on, signed-in people who know your username see your name, bio, streak and answer count. Never your email, answers or notes.</p>
-      <label class="switch"><span><b>Public profile</b></span><input type="checkbox" role="switch" id="wpub" disabled></label><p id="wlink" class="muted small"></p>`);
-    const look = async () => {
-      name = $('#wname').value.trim().replace(/^@/, '').toLowerCase(); if (!name) return;
+  const why = e => e.status === 0 ? 'This needs internet.' : e.message;
+  const picture = (c, u, cls = '') => PHOTO.test(c.photo || '') ? `<img class="avatar ${cls}" src="${c.photo}" alt="">` : `<span class="avatar ${cls}" aria-hidden="true">${esc(c.face || (c.name || u).charAt(0).toUpperCase())}</span>`;
+  const view = () => name ? person() : list();
+
+  async function list() {
+    page(`<h1>People</h1><div id="mine" class="callout"></div>
+      <input type="search" id="pfind" placeholder="Search by name or username" aria-label="Search people" value="${esc(find)}">
+      <ul class="people" id="plist" aria-live="polite"><li class="muted">Loading…</li></ul>`);
+    let turn = 0;
+    const load = async () => {
+      const mine = ++turn;
       try {
-        const d = await api('GET', '/u?name=' + encodeURIComponent(name)); if (!$('#wout')) return;
-        const c = d.card;
-        $('#wout').innerHTML = `<h2>${esc(c.name || '@' + d.username)}</h2><p class="muted">@${esc(d.username)}</p>${c.bio ? `<p>${esc(c.bio)}</p>` : ''}<p>${c.streak} day streak · ${c.answered.toLocaleString()} answered</p>${c.badges.length ? `<p class="chips">${c.badges.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</p>` : ''}`;
-      } catch (e) { if ($('#wout')) $('#wout').textContent = e.message; }
+        const { list } = await api('GET', '/people?q=' + encodeURIComponent(find)); if (mine !== turn || !$('#plist')) return;
+        $('#plist').innerHTML = list.length ? list.map(p => `<li><a href="#who/${esc(p.username)}">${picture(p.card, p.username)}<span><b>${esc(p.card.name || p.username)}</b><small>@${esc(p.username)}${p.card.event ? ' · ' + esc(p.card.event) : ''}</small></span><em>${p.card.streak} day streak</em></a></li>`).join('')
+          : `<li class="muted">${find ? 'Nobody matches that.' : 'Nobody is listed yet.'}</li>`;
+      } catch (e) { if ($('#plist')) $('#plist').innerHTML = `<li class="muted">${esc(why(e))}</li>`; }
     };
-    $('#wgo').onclick = look; $('#wname').onkeydown = e => { if (e.key === 'Enter') look(); };
-    if (name) look();
-    const link = u => { if ($('#wlink')) $('#wlink').textContent = u ? `${location.origin}/?u=${u}` : ''; };
+    let wait; $('#pfind').oninput = e => { find = e.target.value.trim(); clearTimeout(wait); wait = setTimeout(load, 250); };
+    load();
     try {
-      const me = await api('GET', '/me/card'); if (!$('#wpub')) return;
-      $('#wpub').disabled = false; $('#wpub').checked = me.public; link(me.public && me.username);
-      if (me.public) api('POST', '/me/card', { public: true, card: card() }).catch(() => {}); // keep the numbers current
+      const me = await api('GET', '/me/card'); if (!$('#mine')) return;
+      $('#mine').innerHTML = `<label class="switch"><span><b>Show me in People</b><small>Signed-in people see your name, picture, bio, event, streak and answer count. Never your email, answers or notes.</small></span><input type="checkbox" role="switch" id="wpub" ${me.public ? 'checked' : ''}></label>${me.username ? (me.public ? `<p class="small"><a href="#who/${esc(me.username)}">See your public profile</a></p>` : '') : '<p class="small muted">Choose a <a href="#data">username</a> first.</p>'}`;
+      if (me.public) api('POST', '/me/card', { public: true, card: card() }).catch(() => {}); // keep it current
       $('#wpub').onchange = async e => {
-        try { const r = await api('POST', '/me/card', { public: e.target.checked, card: card() }); link(r.public && r.username); toast('Saved.'); }
-        catch (x) { e.target.checked = !e.target.checked; fail(x); }
+        try { await api('POST', '/me/card', { public: e.target.checked, card: card() }); toast('Saved.'); list(); }
+        catch (x) { e.target.checked = !e.target.checked; toast(why(x), true); }
       };
-    } catch (e) { fail(e); }
+    } catch (e) { if ($('#mine')) $('#mine').textContent = why(e); }
+  }
+  async function person() {
+    const want = name;
+    page('<p><a href="#who">← People</a></p><div id="who" role="status"><p class="muted">Loading…</p></div>');
+    try {
+      const d = await api('GET', '/u?name=' + encodeURIComponent(want)); if (want !== name || !$('#who')) return;
+      const c = d.card;
+      $('#who').innerHTML = `<div class="who">${picture(c, d.username, 'big')}<div><h1>${esc(c.name || d.username)}</h1><p class="muted">@${esc(d.username)}${c.event ? ' · ' + esc(c.event) : ''}</p></div></div>
+        ${c.bio ? `<p class="bio">${esc(c.bio)}</p>` : ''}
+        <ul class="stats"><li><b>${c.streak}</b><span>day streak</span></li><li><b>${c.answered.toLocaleString()}</b><span>answered</span></li></ul>
+        ${c.badges.length ? `<p class="chips">${c.badges.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</p>` : ''}
+        ${d.you ? '<p><a class="btn" href="#data">Edit your profile</a></p>' : '<p><button class="btn primary" id="dare">Challenge</button></p>'}`;
+      if ($('#dare')) $('#dare').onclick = () => challenge(d.username);
+    } catch (e) { if (want === name && $('#who')) $('#who').textContent = why(e); }
   }
   async function reports() {
     page('<h1>Reported questions</h1><div id="rlist"><p class="muted">Loading…</p></div>');
     try {
       const { list } = await api('GET', '/reports'); if (!$('#rlist')) return;
       $('#rlist').innerHTML = list.length ? `<ul class="missed">${list.map(r => `<li>${esc(r.stem)}<br><span class="muted small">${esc(r.reason)} · ${esc(r.email)} · ${esc(r.qid)}</span><br><button class="btn small" data-done="${r.id}">Done</button></li>`).join('')}</ul>` : '<p class="muted">Nothing reported.</p>';
-      document.querySelectorAll('[data-done]').forEach(b => b.onclick = async () => { try { await api('POST', '/reports/done', { id: b.dataset.done }); reports(); } catch (e) { fail(e); } });
-    } catch (e) { fail(e); }
+      document.querySelectorAll('[data-done]').forEach(b => b.onclick = async () => { try { await api('POST', '/reports/done', { id: b.dataset.done }); reports(); } catch (e) { toast(why(e), true); } });
+    } catch (e) { toast(why(e), true); }
   }
   return { view, reports, open: u => { name = u; } };
 }

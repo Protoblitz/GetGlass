@@ -6,14 +6,10 @@ import { ics, offer } from './reminder.js';
 
 export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
 export const GLASS = [['', 'Match accent'], ['gold', 'Gold'], ['green', 'Green'], ['purple', 'Purple'], ['pink', 'Pink']];
-export const CARDS = { study: 'Quick study', week: 'This week', score: 'Predicted score', graphs: 'Graphs' };
-// The Home cards in this person's order, with any they haven't placed at the end.
-export const cardOrder = s => [...new Set([...(Array.isArray(s?.homeOrder) ? s.homeOrder : []), ...Object.keys(CARDS)])].filter(k => CARDS[k]);
 export const ACCENTS = [['', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink']];
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
 const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
 const GOALS = [5, 10, 20, 40];
-const BANNERS = [['', 'None'], ['blue', 'Blue'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink']];
 const GRADES = ['', '9', '10', '11', '12', 'College'];
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
@@ -56,7 +52,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
   }
   const html = () => `
     <div class="card">
-      ${set().banner ? `<div class="banner ${BANNERS.some(([v]) => v === set().banner) ? set().banner : ''}"></div>` : ''}
       <div class="who">
         ${picture('big')}
         <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p>
@@ -80,8 +75,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       <div class="row">${picture('')}<button type="button" class="btn small" id="pphoto">Upload a photo</button>${set().photo ? '<button type="button" class="link" id="nophoto">Remove photo</button>' : ''}</div>
       <p class="muted small">Or pick one of these.</p>
       ${seg('face', FACES.map(f => [f, f || initial(set(), S.me.email)]), 'Picture', set().photo ? null : set().face || '')}
-      <p class="lbl">Banner</p>
-      <div class="seg swatches" role="group" aria-label="Banner">${BANNERS.map(([v, l]) => `<button type="button" class="btn" data-pref="banner" data-v="${v}" aria-pressed="${(set().banner || '') === v}">${v ? `<i class="dot ${v}"></i>` : ''}${l}</button>`).join('')}</div>
       <label class="lbl">About you <textarea id="pbio" maxlength="160" rows="2">${esc(set().bio || '')}</textarea></label>
       ${field('pevent', 'DECA event', set().event || '', 'maxlength="60" placeholder="For example, Marketing Communications"')}
       ${field('pschool', 'School or chapter', set().school || '', 'maxlength="60" autocomplete="organization"')}
@@ -119,8 +112,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       ${onOff('contrast', 'Higher contrast', 'Darker text and stronger lines', !!set().contrast)}
       <p class="lbl">Glass color</p>${seg('glass', GLASS, 'Glass color')}
       <p class="lbl">The glass fills with</p>${seg('glassOf', [['', 'Questions learned'], ['today', "Today's goal"]], 'What fills the glass')}
-      <p class="lbl">Home cards</p>
-      <ul class="incl order">${cardOrder(set()).map((k, i) => `<li><label><input type="checkbox" data-card="${k}" ${(set().homeHide || []).includes(k) ? '' : 'checked'}><b>${CARDS[k]}</b></label>${i ? `<button type="button" class="btn small" data-up="${k}" aria-label="Move ${CARDS[k]} up">Up</button>` : ''}</li>`).join('')}</ul>
+      <p><a class="btn small" href="#today">Arrange your Home</a></p>
     </div>`;
 
   // `again` redraws the page, keeping the place and the focus.
@@ -149,8 +141,6 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     document.querySelectorAll('[data-switch]').forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
     document.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const to = $('#sec-' + b.dataset.jump), h = to.querySelector('h2'); to.scrollIntoView({ block: 'start', behavior: set().calm || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); h.tabIndex = -1; h.focus({ preventScroll: true }); });
     goal.bind(focus => { again(focus); toast('Saved.'); });
-    document.querySelectorAll('[data-card]').forEach(i => i.onchange = () => { const hide = new Set(set().homeHide || []); if (i.checked) hide.delete(i.dataset.card); else hide.add(i.dataset.card); save('homeHide', [...hide]); });
-    document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const order = cardOrder(set()), i = order.indexOf(b.dataset.up); [order[i - 1], order[i]] = [order[i], order[i - 1]]; save('homeOrder', order); again(i > 1 ? `[data-up="${b.dataset.up}"]` : `[data-card="${b.dataset.up}"]`); });
     $('#remind').onchange = e => save('remind', e.target.value);
     $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
     if ($('#install')) $('#install').onclick = () => offer.prompt();
