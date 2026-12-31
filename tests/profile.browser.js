@@ -49,12 +49,17 @@ const spot = id => p.locator(`[data-w=${id}]`).evaluate(el => ['--x', '--y', '--
 const was = await spot('countdown'), grip = await p.locator('[data-grab=countdown]').boundingBox(), to = await p.locator('[data-w=today]').boundingBox();
 await p.mouse.move(grip.x + 10, grip.y + 10); await p.mouse.down(); await p.mouse.move(to.x + 20, to.y + 20, { steps: 12 }); await p.mouse.up();
 assert.notDeepEqual(await spot('countdown'), was); assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]);
-const corner = await p.locator('[data-sizer=quick]').boundingBox(), narrow = (await spot('quick')).slice(2);
+const corner = await p.locator('[data-sizer=quick][data-corner=se]').boundingBox(), narrow = (await spot('quick')).slice(2);
 await p.mouse.move(corner.x + 16, corner.y + 16); await p.mouse.down(); await p.mouse.move(corner.x + 450, corner.y + 160, { steps: 12 }); await p.mouse.up();
-const size = (await spot('quick')).slice(2); assert.ok(size[0] > narrow[0] && size[1] > narrow[1], `resized ${narrow} to ${size}`); await p.click('[data-drop=score]'); assert.equal(await p.locator('[data-w=score]').count(), 0);
+const size = (await spot('quick')).slice(2); assert.ok(size[0] > narrow[0] && size[1] > narrow[1], `resized ${narrow} to ${size}`); for (const [c, dx, dy] of [['nw', -450, -150], ['ne', 450, -150], ['sw', -450, 150]]) {
+  const was = (await spot('quick')).join(), g = await p.locator(`[data-sizer=quick][data-corner=${c}]`).boundingBox();
+  await p.mouse.move(g.x + 14, g.y + 14); await p.mouse.down(); await p.mouse.move(g.x + 14 - dx / 2, g.y + 14 - dy / 2, { steps: 8 }); await p.mouse.up();
+  assert.notEqual((await spot('quick')).join(), was, `the ${c} corner resizes`);
+}
+await p.click('[data-drop=score]'); assert.equal(await p.locator('[data-w=score]').count(), 0);
 await p.focus('[data-grab=streak]'); const before = await spot('streak'); await p.keyboard.press('ArrowRight'); assert.notDeepEqual(await spot('streak'), before);
-await p.click('#bdone'); await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('.board');
-assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]); assert.deepEqual((await spot('quick')).slice(2), size); assert.equal(await p.locator('[data-w=score]').count(), 0);
+const kept = (await spot('quick')).slice(2); await p.click('#bdone'); await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('.board');
+assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]); assert.deepEqual((await spot('quick')).slice(2), kept); assert.equal(await p.locator('[data-w=score]').count(), 0);
 await p.click('#bedit'); await p.click('[data-add=score]'); assert.equal(await p.locator('[data-w=score]').count(), 1); await p.click('#breset'); await p.click('#bdone');
 await p.setViewportSize({ width: 1280, height: 800 }); assert.equal(await p.evaluate(() => document.documentElement.dataset.glass), 'gold'); console.log('ok  Home widgets drag, resize, hide, come back and stay put');
 await p.goto(U + '#pairs'); await p.click('[data-term] >> nth=0'); await p.click('#next'); assert.match(await p.innerText('main'), /2 of 14/); console.log('ok  confusing pairs');
