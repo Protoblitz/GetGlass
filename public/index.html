@@ -42,8 +42,8 @@ body:not(.in) header{display:none}
 /* A guest has the samples and their score, so the bar holds Home and Sign in */
 :is(nav,.side) .gi{display:none}.guest nav a:not([href="#today"],.gi),.guest #gear,.guest :is(#mix,#new,#again){display:none!important}.guest nav .gi{display:flex}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;white-space:nowrap;color:var(--ink);text-decoration:none;margin-right:auto}
-/* The logo: two mirrored book pages as a cup, in a main and a lighter blue. */
-.logo{--m:var(--acc);--l:light-dark(#80B2E6,#CCE4FF);width:22px;height:22px;flex:none}.logo .m{fill:var(--m);stroke:var(--m)}.logo .l{fill:var(--l);stroke:var(--l)}.logo .f{stroke:none}
+/* The logo: an open book as a cup, in one color. */
+.logo{--m:var(--acc);width:22px;height:22px;flex:none}.logo .m{fill:var(--m);stroke:var(--m)}.logo .f{stroke:none}
 nav a{color:var(--mute);text-decoration:none;display:flex;align-items:center}
 nav a[aria-current=page]{color:var(--ink);font-weight:600}
 
@@ -76,20 +76,23 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 40px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px 32px;margin:12px 0 20px}
 .figs b{display:block;font-size:28px;font-weight:700;line-height:1.15}.figs.sm b{font-size:22px}.figs span{color:var(--mute);font-size:15px}
-/* Homepage, shown before signing in: what it is and the two ways in, beside one example question */
+/* Homepage, shown before signing in: one centered column, then a row of trophies along the bottom */
 .signed-out>header{display:none}
-.hero{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);grid-template-rows:auto 1fr auto;gap:32px 64px;align-items:center;width:100%;max-width:1080px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top)) var(--pad) calc(20px + var(--foot))}
-.hero p{margin:0}.hero .mark{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:600}
-.hero h1{font-size:clamp(40px,5.6vw,64px);line-height:1.08;letter-spacing:-.035em;margin:0 0 16px}
-.hero .sub{font-size:19px;color:var(--mute);max-width:26em;text-wrap:pretty}
-.hero .go{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 12px}.hero .go .btn{font-size:16px;min-height:48px;padding:8px 22px}
-.hero .fine,.hero .legal{font-size:14px;color:var(--mute)}.hero .legal{grid-column:1/-1;text-align:center}
-.peek{margin:0;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:22px}
-.peek figcaption{font-size:14px;color:var(--mute)}.hero .ask1{font-weight:600;font-size:17px;margin:6px 0 14px}
-.peek ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.peek li{display:flex;gap:12px;align-items:center;border:1px solid var(--soft);border-radius:8px;padding:9px 12px;font-size:15px}
-.peek li b{color:var(--mute);font-size:13px}.peek li.yes{border-color:var(--green);background:var(--okbg);color:var(--green);font-weight:600}.peek li.yes b{color:inherit}
-.hero .because{font-size:15px;margin-top:14px}
-@media(max-width:819px){.hero{grid-template-columns:minmax(0,480px);justify-content:center;grid-template-rows:auto;align-content:start;gap:32px}.hero .go{display:grid}.hero .go .btn{width:100%}}
+.hero{flex:none;height:100dvh;min-height:560px;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(28px + env(safe-area-inset-top)) var(--pad) 0}
+.hero p{margin:0}.hero .mark{display:flex;align-items:center;gap:12px;font-size:30px;font-weight:700;letter-spacing:-.02em}.hero .mark .logo{width:38px;height:38px}
+.hero h1{font-size:clamp(40px,7vw,76px);line-height:1.08;letter-spacing:-.035em;margin:clamp(24px,6dvh,56px) 0 12px}
+.hero .sub{font-size:19px;color:var(--mute);text-wrap:balance}
+.hero .go{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:28px 0 14px}.hero .go .btn{font-size:16px;min-height:48px;padding:8px 22px}
+.hero .fine{font-size:14px;color:var(--mute);text-wrap:balance}
+.hero .shelf{flex:1;min-height:0;width:100vw;margin-top:clamp(20px,4.5dvh,44px);display:flex;align-items:flex-end;justify-content:center}
+/* Yours in front, smaller and quieter ones running off both sides. --k is the size, --m the one color of each. */
+.shelf{isolation:isolate}.shelf .logo{position:relative;height:calc(min(96%,88vw)*var(--k));width:auto;aspect-ratio:1;margin:0 clamp(-44px,-1.2vw,-18px)}
+.shelf .logo:nth-child(4){z-index:4;--k:1}
+.shelf .logo:is(:nth-child(3),:nth-child(5)){z-index:3;--k:.78;--m:light-dark(#99C2EB,#376EA8)}
+.shelf .logo:is(:nth-child(2),:nth-child(6)){z-index:2;--k:.6;--m:light-dark(#C2DBF4,#28527D)}
+.shelf .logo:is(:nth-child(1),:nth-child(7)){z-index:1;--k:.44;--m:light-dark(#D9E8F7,#213E5B)}
+@media(max-width:559px){.hero .go{flex-direction:column;align-self:stretch}.hero .go .btn{width:100%}.shelf .logo{margin:0 -6vw}}
+@media(max-height:560px) and (min-width:560px){.hero{min-height:0;height:auto;padding-bottom:20px}.hero h1{margin-top:12px;font-size:40px}.hero .go{margin:14px 0 8px}.hero .shelf{display:none}}
 .signin{margin:auto;padding:32px var(--pad);text-align:center;max-width:620px}.signin .logo{width:72px;height:72px}.signin h1{margin:16px 0 8px}.signin .lead{margin:0 0 24px;text-wrap:balance}/* color-scheme: without it the browser paints a white box behind Google's button on a dark page */.signin #gbtn{color-scheme:light;display:flex;justify-content:center;min-height:var(--tap);margin-top:28px}
 .muted{color:var(--mute)}.small{font-size:14px}.lead{font-size:16px;text-wrap:pretty}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row.between{justify-content:space-between}.wrapr{align-items:flex-end}
@@ -324,7 +327,7 @@ pre,.scroll{overflow-x:auto}
 <body>
 <header>
   <div class="top">
-    <a class="brand" href="#today"><svg class="logo" viewBox="8 8 84 85" preserveAspectRatio="xMidYMax" aria-hidden="true"><g stroke-width="4" stroke-linejoin="round"><path class="m" d="M12 10 47.5 21V60L25 50z"/><path class="l" transform="matrix(-1 0 0 1 100 0)" d="M12 10 47.5 21V60L25 50z"/></g><path class="m f" d="M43 66H57V80H43z"/><rect class="m f" x="24" y="79" width="52" height="14" rx="5"/></svg>GetGlass</a>
+    <a class="brand" href="#today"><svg class="logo" viewBox="8 8 84 85" preserveAspectRatio="xMidYMax" aria-hidden="true"><path class="m" d="M12 10 50 21.8 88 10 75 50 50 61 25 50Z" stroke-width="4" stroke-linejoin="round"/><path class="m f" d="M43 57H57V80H43z"/><rect class="m f" x="24" y="79" width="52" height="14" rx="5"/></svg>GetGlass</a>
     <nav aria-label="Sections">
       <a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/></svg>Home</a>
       <a href="#plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4M8.5 15.5l2.3 2.2 4.7-4.5"/></svg>Plan</a>
