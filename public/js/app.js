@@ -1266,7 +1266,7 @@ function viewData() {
   };
   const info = $('#offline-state')?.parentElement;
   if (info && !S.me.remember) {
-    info.innerHTML = '<h2>Shared device</h2><p>Your work saves online. Sign out before leaving. After 15 minutes of inactivity, this browser locks and unsaved answers are lost.</p><p>For offline practice, sign out and choose “Remember me” on your own device.</p>';
+    info.innerHTML = '<h2>Shared device</h2><p>Your work saves online. Sign out before leaving. After an hour of inactivity, this browser locks and unsaved answers are lost.</p><p>For offline practice, sign out and choose “Remember me” on your own device.</p>';
   } else offlineReady().then(ok => { const el = $('#offline-state'); if (el) el.innerHTML = ok ? `<b>Ready.</b> This device can open GetGlass without internet.` : 'Not ready on this device yet. Stay online for a minute, then come back to this page. Private windows can\'t do this.'; });
   const dump = async () => JSON.stringify({ app: 'deca-rms-prep', version: 1, exportedAt: new Date().toString(), data: { questions: (await S.store.all('questions')).filter(keepQuestion), sessions: sessions(), sources: [...S.sources.values()].filter(x => x.origin !== 'included'), meta: Object.values(S.meta) } });
   $('#export').onclick = async () => {
