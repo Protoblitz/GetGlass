@@ -39,15 +39,15 @@ export function askSignIn() {
 }
 
 function signInPage(done) {
-  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice with 3,072 questions and explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
     <label class="remember"><input type="checkbox" id="remember"> Remember me on this device and let me study offline</label>
-    <p class="muted" id="privacy-note">Leave this off on shared computers. After 15 minutes of inactivity, you’ll need to sign in again.</p>
+    <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p>
     <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p></section>`;
   const remember = $('#remember');
   remember.onchange = () => {
     $('#privacy-note').textContent = remember.checked
       ? 'Use only on a personal device. Anyone using this browser can open your saved work offline.'
-      : 'Leave this off on shared computers. After 15 minutes of inactivity, you’ll need to sign in again.';
+      : 'Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.';
   };
   const say = t => { const m = $('#signmsg'); if (m) m.textContent = t; };
   (async () => {
