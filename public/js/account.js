@@ -31,7 +31,15 @@ export function askSignIn() {
       }
       document.body.classList.add('signed-out'); // no header: the page shows the logo itself
       document.body.classList.toggle('home', home);
-      if (home) main.innerHTML = `<section class="hero"><p>GetGlass</p><h1>See you on stage</h1><a class="btn" href="#signin">Start Studying</a><p class="try"><a href="#try">Try without an account</a></p><div class="shelf">${logo().repeat(7)}</div></section>`;
+      if (home) main.innerHTML = `<section class="hero"><p class="mark">${logo()}GetGlass</p>
+        <div class="pitch"><h1>See you on stage</h1><p class="sub">Practice for the DECA Marketing Cluster Exam. Answer a question, then see why it's right.</p>
+          <div class="go"><a class="btn primary" href="#signin">Start Studying</a><p class="try"><a class="btn" href="#try">Try without an account</a></p></div>
+          <p class="fine">Free with a Google account.</p></div>
+        <figure class="peek" aria-label="Example of a practice question"><figcaption>Example question</figcaption>
+          <p class="ask1">Which of these is an example of price bundling?</p>
+          <ul><li><b>A</b>A coupon for one dollar off shampoo</li><li class="yes"><b>B</b>A burger, fries and drink sold for one price</li><li><b>C</b>A store matching a rival's price</li><li><b>D</b>A free sample handed out at the door</li></ul>
+          <p class="because"><strong>Why it's right:</strong> bundling sells several items together for a single price.</p></figure>
+        <p class="legal">Not made or endorsed by DECA.</p></section>`;
       else signInPage(me => { removeEventListener('hashchange', draw); document.body.classList.remove('signed-out'); history.replaceState(null, '', '#today'); res(me); });
     };
     addEventListener('hashchange', draw);
