@@ -311,3 +311,24 @@ test('roleplay AI: off without a key, limited per day, and bad replies are never
     let r; for (let i = 0; i < 9; i++) r = await send(); assert.equal(r.status, 429);
   } finally { useFetchForTests(fetch); console.error = shut; delete process.env.ANTHROPIC_API_KEY; delete process.env.TUTORING_URL; await getPool().query('delete from attempts'); }
 });
+
+test('sharing is off until turned on, reports reach only the owner, and assignments need the advisor', { skip }, async () => {
+  const kim = client('10.0.0.40'), lee = client('10.0.0.41'); await google(kim, 'kim@example.com'); await google(lee, 'lee@example.com');
+  assert.equal((await kim('POST', '/me/card', { public: true })).status, 409);
+  await kim('POST', '/me/username', { username: 'kim_k' });
+  assert.equal((await lee('GET', '/u?name=kim_k')).status, 404);
+  await kim('POST', '/me/card', { public: true, card: { name: 'Kim', streak: 3, answered: 9, email: 'kim@example.com' } });
+  const seen = await lee('GET', '/u?name=KIM_K'); assert.equal(seen.card.name, 'Kim'); assert.ok(!JSON.stringify(seen).includes('@example'));
+  await kim('POST', '/me/card', { public: false }); assert.equal((await lee('GET', '/u?name=kim_k')).status, 404);
+  assert.equal((await lee('POST', '/challenge', { name: 'Lee', to: 'nobody_here' })).status, 404);
+  const { code } = await lee('POST', '/challenge', { name: 'Lee', to: '@kim_k' }); assert.ok((await kim('GET', '/challenges')).list.some(c => c.code === code));
+  assert.equal((await kim('POST', '/report', { qid: 'q1', stem: 's', reason: '' })).status, 400);
+  assert.equal((await kim('POST', '/report', { qid: 'q1', stem: 's', reason: 'typo' })).status, 200);
+  assert.equal((await lee('GET', '/reports')).status, 403); assert.equal((await owner('GET', '/reports')).list.length, 1);
+  assert.equal((await lee('POST', '/chapter/task', { ia: 'Selling', n: 5, due: '2027-01-02' })).status, 404);
+  const made = await lee('POST', '/chapter', { name: 'DECA', advisor: 'Lee' }); await kim('POST', '/chapter/join', { code: made.code, name: 'Kim' });
+  const waiting = await lee('GET', '/chapter'); await lee('POST', '/chapter/allow', { id: waiting.waiting[0].id });
+  assert.equal((await lee('POST', '/chapter/task', { ia: 'Selling', n: 5, due: '2027-01-02' })).task.n, 5);
+  assert.deepEqual((await kim('GET', '/chapter')).board, []);
+  assert.deepEqual((await kim('POST', '/chapter/board', { on: true })).board, [{ name: 'kim_k', week: 0, you: true }]);
+});

@@ -81,7 +81,22 @@ create table if not exists chapter_members (
   stats_at timestamptz,
   at timestamptz not null default now()
 );
-create index if not exists chapter_members_chapter on chapter_members(chapter);`;
+create index if not exists chapter_members_chapter on chapter_members(chapter);
+-- All off until someone turns them on.
+alter table members add column if not exists public boolean not null default false;
+alter table members add column if not exists card jsonb;
+alter table chapter_members add column if not exists board boolean not null default false;
+alter table chapters add column if not exists task jsonb;
+alter table challenges add column if not exists invited text references members(email) on delete set null;
+create table if not exists reports (
+  id bigserial primary key,
+  email text not null references members(email) on delete cascade,
+  qid text not null,
+  stem text not null,
+  reason text not null,
+  at timestamptz not null default now(),
+  unique (email, qid)
+);`;
 
 export function getPool() {
   if (!pool) {

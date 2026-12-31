@@ -13,6 +13,8 @@ export function weakest(people, least = 10) {
 
 export function makeChapter(app) {
   const { S, $, main, esc, many, toast, confirmInline, editMeta } = app;
+  const done = t => { const ia = new Map(app.scored().map(q => [q.id, q.ia])); return app.sessions().flatMap(s => s.items || []).filter(i => i.choice && i.at >= t.set && ia.get(i.qid) === t.ia).length; };
+  const boardList = b => b?.length ? `<ul class="scores">${b.map(r => `<li${r.you ? ' class="you"' : ''}><b>${esc(r.name)}${r.you ? ' (you)' : ''}</b><span>${r.week} this week</span></li>`).join('')}</ul>` : '<p class="muted">Nobody has joined the leaderboard yet.</p>';
   let code = '', open = null, sort = 'name', sent = '', sentAt = 0;
   const here = () => location.hash === '#chapter', page = (html, wide) => { main.innerHTML = `<section class="band"><div class="wrap${wide ? '' : ' narrow'}">${html}</div></section>`; };
   const mark = d => { const on = d.role === 'member'; if (!!S.meta.settings.chapter !== on) { S.meta.settings.chapter = on; editMeta('settings', { chapter: on }); if (on) send(true); } return d; };
@@ -58,7 +60,11 @@ export function makeChapter(app) {
   }
   function member(d) {
     page(`<h1>${esc(d.name)}</h1>${d.role === 'waiting' ? `<p class="lead">Waiting for ${esc(d.advisor)} to let you in.</p>` : `<p class="lead">Run by ${esc(d.advisor)}.</p><dl class="props"><div><dt>Members</dt><dd>${d.size}</dd></div><div><dt>This week</dt><dd>${d.week.toLocaleString()} questions answered together</dd></div></dl>`}
+      ${d.role === 'waiting' ? '' : `${d.task ? `<h2>Assignment</h2><p>${d.task.n} ${esc(d.task.ia)} questions by ${esc(d.task.due)}. You've done ${Math.min(done(d.task), d.task.n)}.</p><p><button class="btn small" id="dotask">Practice it</button></p>` : ''}
+      <h2>Leaderboard</h2>${boardList(d.board)}<label class="switch"><span><b>Show me on it</b><small>Members see your username and questions this week</small></span><input type="checkbox" role="switch" id="onboard" ${d.onBoard ? 'checked' : ''}></label>`}
       <h2>What ${esc(d.advisor)} sees</h2><p>${SHARED} You're listed as <b>${esc(d.mine)}</b>.</p><p><button class="btn danger" id="leave">${d.role === 'waiting' ? 'Cancel' : 'Leave this chapter'}</button></p>`);
+    if ($('#onboard')) $('#onboard').onchange = e => act('/chapter/board', { on: e.target.checked }, 'Saved.');
+    if ($('#dotask')) $('#dotask').onclick = () => app.practice(d.task.ia);
     $('#leave').onclick = () => { if (d.role === 'waiting' || confirmInline($('#leave'), 'Click again to leave')) act('/chapter/leave', {}, d.role === 'waiting' ? 'Canceled.' : 'You left the chapter.'); };
   }
   function advisor(d) {
@@ -74,6 +80,10 @@ export function makeChapter(app) {
       ${P.length ? `<div class="row between"><h2>Members</h2><label class="lbl inline"><span class="vh">Sort by</span><select id="csort">${[['name', 'By name'], ['week', 'Most active this week'], ['score', 'Highest score'], ['quiet', 'Longest away']].map(([k, l]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <ul class="crew">${[...P].sort(by[sort]).map(p => { const s = p.stats, w = worst(p); return `<li><details data-p="${p.id}" ${open === p.id ? 'open' : ''}><summary><b>${esc(p.name)}</b><span>${s ? `${s.week} this week` : 'Nothing yet'}</span><span>${s ? pct(s.right, s.first) : ''}</span></summary>
         ${s ? `<dl class="props"><div><dt>Level</dt><dd>${esc(s.level)}</dd></div><div><dt>Last practiced</dt><dd>${ago(s.last)}</dd></div><div><dt>Answered</dt><dd>${s.answered.toLocaleString()}</dd></div><div><dt>Exams</dt><dd>${s.exams}${s.best == null ? '' : `, best ${s.best}%`}</dd></div><div><dt>Roleplays</dt><dd>${s.roleplays}</dd></div>${w ? `<div><dt>Weakest topic</dt><dd>${esc(w.ia)}, ${pct(w.right, w.n)}</dd></div>` : ''}</dl>` : '<p class="muted">Their numbers show up the next time they practice.</p>'}<p><button class="btn small danger" data-out="${p.id}">Remove from chapter</button></p></details></li>`; }).join('')}</ul>` : ''}
+      <h2>Assignment</h2>
+      <p class="row"><input type="number" id="tn" min="1" max="500" aria-label="How many questions" value="${d.task?.n || 50}"><select id="tia" aria-label="Topic">${app.topics().map(t => `<option ${d.task?.ia === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><input type="date" id="tdue" aria-label="Due day" value="${d.task?.due || ''}"></p>
+      <p class="row"><button class="btn small" id="settask">Assign</button>${d.task ? '<button class="link" id="cleartask">Clear</button>' : ''}</p>
+      <h2>Leaderboard</h2>${boardList(d.board)}
       <details class="fold"><summary>Chapter settings</summary><p>If the link gets around, make a new one. The old one stops working, and members stay.</p><p class="row"><button class="btn small" id="newlink">New link</button><button class="btn small danger" id="gone">Delete chapter</button></p></details>`, true);
     main.querySelectorAll('[data-p]').forEach(x => x.ontoggle = () => { if (x.open) open = +x.dataset.p; else if (open === +x.dataset.p) open = null; });
     main.querySelectorAll('[data-in]').forEach(b => b.onclick = () => act('/chapter/allow', { id: b.dataset.in }));
@@ -81,6 +91,8 @@ export function makeChapter(app) {
     if ($('#csort')) $('#csort').onchange = e => { sort = e.target.value; draw(d); $('#csort').focus(); };
     $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { toast('Copy this link: ' + link); } };
     $('#newlink').onclick = () => { if (confirmInline($('#newlink'), 'Click again: the old link stops working')) act('/chapter/link', {}, 'New link ready.'); };
+    $('#settask').onclick = () => act('/chapter/task', { ia: $('#tia').value, n: $('#tn').value, due: $('#tdue').value }, 'Assigned.');
+    if ($('#cleartask')) $('#cleartask').onclick = () => act('/chapter/task', { ia: '' }, 'Cleared.');
     $('#gone').onclick = () => { if (confirmInline($('#gone'), 'Click again to delete it for everyone')) act('/chapter/delete', {}, 'Chapter deleted.'); };
   }
   return { view, send, open: c => { code = c; } };

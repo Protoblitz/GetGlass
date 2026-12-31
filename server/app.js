@@ -91,17 +91,25 @@ const cleanStats = s => ({
   exams: count(s?.exams, 9999), best: s?.best == null ? null : count(s.best, 100), roleplays: count(s?.roleplays, 9999), last: count(s?.last, 1e14),
   topics: (Array.isArray(s?.topics) ? s.topics : []).slice(0, 30).filter(t => Array.isArray(t) && typeof t[0] === 'string').map(t => [t[0].slice(0, 60).toWellFormed(), Math.min(count(t[1]), count(t[2])), count(t[2])]),
 });
+const words = (v, max) => String(v ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed();
+const cleanCard = c => ({ name: words(c?.name, 40), bio: words(c?.bio, 160), streak: count(c?.streak, 9999), answered: count(c?.answered), badges: (Array.isArray(c?.badges) ? c.badges : []).slice(0, 6).map(b => words(b, 30)).filter(Boolean) });
+// Only members who chose to be on it, by username where they have one.
+async function weekBoard(chapter, me) {
+  const { rows } = await query(`select x.email, coalesce(m.username, x.name) as name, coalesce((x.stats->>'week')::int, 0) as week from chapter_members x join members m using (email)
+    where x.chapter = $1 and x.ok and x.board and m.active order by 3 desc, 2 limit 50`, [chapter]);
+  return rows.map(r => ({ name: r.name, week: r.week, you: r.email === me.email }));
+}
 const owned = async me => (await query('select * from chapters where email = $1', [me.email])).rows[0];
 const mustOwn = async me => { const c = await owned(me); if (!c) throw new Http(404, 'You don\'t have a chapter.'); return c; };
 async function chapterOf(me) {
   const c = await owned(me);
   if (c) {
     const { rows } = await query('select x.id, x.name, x.ok, x.stats, x.at from chapter_members x join members m using (email) where x.chapter = $1 and m.active order by lower(x.name), x.id', [c.id]);
-    return { role: 'advisor', name: c.name, advisor: c.advisor, code: c.code, people: rows.filter(r => r.ok).map(r => ({ id: r.id, name: r.name, stats: r.stats })), waiting: rows.filter(r => !r.ok).map(r => ({ id: r.id, name: r.name, at: r.at })) };
+    return { role: 'advisor', task: c.task, board: await weekBoard(c.id, me), name: c.name, advisor: c.advisor, code: c.code, people: rows.filter(r => r.ok).map(r => ({ id: r.id, name: r.name, stats: r.stats })), waiting: rows.filter(r => !r.ok).map(r => ({ id: r.id, name: r.name, at: r.at })) };
   }
-  const { rows: [x] } = await query(`select x.ok, x.name as mine, c.name, c.advisor, (select count(*)::int from chapter_members y where y.chapter = c.id and y.ok) as size,
+  const { rows: [x] } = await query(`select x.ok, x.board, c.id as chapter, c.task, x.name as mine, c.name, c.advisor, (select count(*)::int from chapter_members y where y.chapter = c.id and y.ok) as size,
     (select coalesce(sum((y.stats->>'week')::int), 0)::int from chapter_members y where y.chapter = c.id and y.ok) as week from chapter_members x join chapters c on c.id = x.chapter where x.email = $1`, [me.email]);
-  return x ? { role: x.ok ? 'member' : 'waiting', name: x.name, advisor: x.advisor, mine: x.mine, ...(x.ok && { size: x.size, week: x.week }) } : { role: null };
+  return x ? { role: x.ok ? 'member' : 'waiting', name: x.name, advisor: x.advisor, mine: x.mine, ...(x.ok && { size: x.size, week: x.week, task: x.task, onBoard: x.board, board: await weekBoard(x.chapter, me) }) } : { role: null };
 }
 
 // ---- AI for roleplays. It costs money, so each person and the whole site have a daily limit. ----
@@ -139,6 +147,39 @@ const routes = {
     await limit('username:' + me.email, 10, 60, 'That\'s a lot of changes. Try again in an hour.');
     try { await query('update members set username = $2 where email = $1', [me.email, name || null]); } catch (e) { if (e.code === '23505') throw new Http(409, TAKEN); throw e; }
     return { username: name };
+  } },
+
+  'GET /me/card': { async run({ me }) { const { rows: [m] } = await query('select public, username from members where email = $1', [me.email]); return { public: m.public, username: m.username || '' }; } },
+  'POST /me/card': { async run({ me, body }) {
+    await limit('card:' + me.email, 60, 60);
+    const on = body.public === true, { rows: [m] } = await query('select username from members where email = $1', [me.email]);
+    if (on && !m.username) throw new Http(409, 'Choose a username on your profile first.');
+    await query('update members set public = $2, card = $3 where email = $1', [me.email, on, on ? cleanCard(body.card) : null]);
+    return { public: on, username: m.username || '' };
+  } },
+  'GET /u': { async run({ url, me }) {
+    await limit('who:' + me.email, 60, 60, 'That\'s a lot of look-ups. Try again in an hour.');
+    const { rows: [m] } = await query('select username, card from members where username = $1 and public and active', [String(url.searchParams.get('name') || '').toLowerCase()]);
+    if (!m) throw new Http(404, 'No public profile has that username.');
+    return { username: m.username, card: cleanCard(m.card) };
+  } },
+
+  'POST /report': { async run({ me, body }) {
+    const qid = words(body.qid, 200), reason = words(body.reason, 300); if (!qid || !reason) throw new Http(400, 'Say what is wrong first.');
+    await limit('report:' + me.email, 30, 1440, 'That\'s a lot of reports for one day. Try again tomorrow.');
+    await query('insert into reports (email, qid, stem, reason) values ($1, $2, $3, $4) on conflict (email, qid) do update set reason = excluded.reason, at = now()', [me.email, qid, words(body.stem, 600), reason]);
+    return { ok: true };
+  } },
+  'GET /reports': { admin: true, async run() { return { list: (await query('select id, email, qid, stem, reason, at from reports order by at desc limit 200')).rows }; } },
+  'POST /reports/done': { admin: true, async run({ body }) { await query('delete from reports where id = $1', [count(body.id, 1e15)]); return { ok: true }; } },
+
+  'POST /chapter/board': { async run({ me, body }) { await query('update chapter_members set board = $2 where email = $1 and ok', [me.email, body.on === true]); return chapterOf(me); } },
+  // One assignment at a time: so many questions on a topic by a day. An empty topic clears it.
+  'POST /chapter/task': { async run({ me, body }) {
+    const c = await mustOwn(me), ia = words(body.ia, 60), due = /^\d{4}-\d\d-\d\d$/.test(body.due) ? body.due : '';
+    if (ia && !due) throw new Http(400, 'Pick a day.');
+    await query('update chapters set task = $2 where id = $1', [c.id, ia ? { ia, n: Math.max(1, count(body.n, 500)), due, set: Date.now() } : null]);
+    return chapterOf(me);
   } },
 
   'GET /bank': { async run() {
@@ -275,13 +316,16 @@ const routes = {
     await query(`delete from challenges where at < now() - interval '60 days'`);
     const ids = OWN.map(q => q.id); for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     const code = newToken().slice(0, 12);
-    await query('insert into challenges (code, email, name, ids) values ($1, $2, $3, $4)', [code, me.email, name, ids.slice(0, 10)]);
+    let invited = null;
+    const to = words(body.to, 21).replace(/^@/, '').toLowerCase();
+    if (to) { invited = (await query('select email from members where username = $1 and active', [to])).rows[0]?.email; if (!invited) throw new Http(404, 'Nobody has that username.'); }
+    await query('insert into challenges (code, email, name, ids, invited) values ($1, $2, $3, $4, $5)', [code, me.email, name, ids.slice(0, 10), invited]);
     return { code };
   } },
   'GET /challenge': { async run({ url, me }) { return board(url.searchParams.get('c'), me); } },
   'GET /challenges': { async run({ me }) {
     const { rows } = await query(`select c.code, c.name, c.at, c.email = $1 as yours, p.score, (select count(*)::int from plays x where x.code = c.code) as players
-      from challenges c left join plays p on p.code = c.code and p.email = $1 where c.email = $1 or p.email = $1 order by c.at desc limit 30`, [me.email]);
+      from challenges c left join plays p on p.code = c.code and p.email = $1 where c.email = $1 or p.email = $1 or c.invited = $1 order by c.at desc limit 30`, [me.email]);
     return { list: rows.map(r => ({ code: r.code, by: r.name, at: r.at, yours: r.yours, mine: r.score, players: r.players })) };
   } },
   'POST /challenge/play': { async run({ body, me }) {
@@ -401,9 +445,9 @@ const routes = {
     if (email === me.email) throw new Http(400, 'You can\'t delete yourself.');
     // The empty blocked entry stays, or they could simply sign in again.
     await tx(async c => {
-      await c.query('update members set active = false, relink_until = null, username = null where email = $1', [email]);
+      await c.query('update members set active = false, relink_until = null, username = null, public = false, card = null where email = $1', [email]);
       await c.query('delete from logins where email = $1', [email]);
-      for (const t of ['docs', 'plays', 'challenges', 'chapter_members', 'chapters']) await c.query(`delete from ${t} where email = $1`, [email]);
+      for (const t of ['reports', 'docs', 'plays', 'challenges', 'chapter_members', 'chapters']) await c.query(`delete from ${t} where email = $1`, [email]);
     });
     return { ok: true };
   } },
