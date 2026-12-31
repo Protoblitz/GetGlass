@@ -319,7 +319,9 @@ test('sharing is off until turned on, reports reach only the owner, and assignme
   assert.equal((await lee('GET', '/u?name=kim_k')).status, 404);
   await kim('POST', '/me/card', { public: true, card: { name: 'Kim', streak: 3, answered: 9, email: 'kim@example.com' } });
   const seen = await lee('GET', '/u?name=KIM_K'); assert.equal(seen.card.name, 'Kim'); assert.ok(!JSON.stringify(seen).includes('@example'));
-  await kim('POST', '/me/card', { public: false }); assert.equal((await lee('GET', '/u?name=kim_k')).status, 404);
+  const listed = await lee('GET', '/people?q=ki'); assert.deepEqual(listed.list.map(p => p.username), ['kim_k']); assert.ok(!JSON.stringify(listed).includes('@example'));
+  assert.equal((await lee('GET', '/people?q=%25')).list.length, 0);
+  await kim('POST', '/me/card', { public: false }); assert.equal((await lee('GET', '/u?name=kim_k')).status, 404); assert.equal((await lee('GET', '/people')).list.length, 0);
   assert.equal((await lee('POST', '/challenge', { name: 'Lee', to: 'nobody_here' })).status, 404);
   const { code } = await lee('POST', '/challenge', { name: 'Lee', to: '@kim_k' }); assert.ok((await kim('GET', '/challenges')).list.some(c => c.code === code));
   assert.equal((await kim('POST', '/report', { qid: 'q1', stem: 's', reason: '' })).status, 400);

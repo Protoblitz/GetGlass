@@ -102,19 +102,18 @@ export function testScores(list) {
   const last = list[list.length - 1], best = Math.max(...list.map(t => t.pct));
   return ['Practice tests', list.length > 1 ? `Latest ${last.pct}%, best ${best}%` : `${last.pct}% on ${date(last.at)}. Take another to see your scores over time.`, list.length > 1 ? chart('tests', `Practice test scores, from ${list[0].pct}% to ${last.pct}%.`) : ''];
 }
+// The graphs on Home, one widget each. Only ones with something to show are filled in.
 // exam: the topics worth the most at State, [{ ia, items }], for someone without enough answers to rank their own.
 export function graphs(h, exam) {
   const share = w => Math.round(w.k / w.n * 100) + '%', W = h.weeks, weak = h.topics.length && h.topics.length >= Math.min(3, exam.length), top = Math.max(...exam.map(t => t.items));
-  // Only graphs with something to show; the rest join in as answers come in.
-  const ready = [
-    (h.daysLeft > 0 || h.days.length > 1) && [h.daysLeft > 0 ? `Will I finish before ${COMPETITION.level}?` : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)],
-    weak ? ['Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`)]
-      : exam.length && ["What's on the exam the most?", `Out of 100 questions at ${COMPETITION.level}. Pick one to practice, or <a href="#topics">see every topic</a>`, `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
-    W.length > 1 && ['Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)],
-    h.topics.some(t => t.again) && ['Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)],
-  ].filter(Boolean);
-  return (ready.length ? `<div class="ev">${ready.map(([q, sub, body]) => `<section><h2>${q}</h2><p class="s">${sub}</p>${body}</section>`).join('')}</div>` : '')
-    + (ready.length < 4 ? '<p class="muted later">More graphs show up here as you keep studying.</p>' : '');
+  const card = (q, sub, body) => `<div class="ev"><section><h2>${q}</h2><p class="s">${sub}</p>${body}</section></div>`;
+  return {
+    pace: h.daysLeft > 0 || h.days.length > 1 ? card(h.daysLeft > 0 ? `Will I finish before ${COMPETITION.level}?` : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)) : '',
+    topics: weak ? card('Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`))
+      : exam.length ? card("What's on the exam the most?", `Out of 100 questions at ${COMPETITION.level}. Pick one to practice, or <a href="#topics">see every topic</a>`, `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(`${t.ia}: ${t.items} of 100. Practice 10.`)}"><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`) : '',
+    trend: W.length > 1 ? card('Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)) : '',
+    reviewed: h.topics.some(t => t.again) ? card('Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)) : '',
+  };
 }
 
 // Draw each graph at the size it really has, and show the exact number for the nearest point.
