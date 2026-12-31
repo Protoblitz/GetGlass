@@ -33,7 +33,7 @@ export function askSignIn() {
       document.body.classList.add('signed-out'); // no header: the page shows the logo itself
       document.body.classList.toggle('home', home);
       bars.forEach(([m, was], i) => { m.content = home ? blue[i] : was; });
-      if (home) main.innerHTML = `<section class="hero"><p>Glass Bound</p><h1>Fill your glass</h1><a class="btn" href="#signin">Start Studying</a><p class="try"><a href="#try">Try without an account</a></p><div class="shelf">${logo().repeat(7)}</div></section>`;
+      if (home) main.innerHTML = `<section class="hero"><p>GetGlass</p><h1>Fill your glass</h1><a class="btn" href="#signin">Start Studying</a><p class="try"><a href="#try">Try without an account</a></p><div class="shelf">${logo().repeat(7)}</div></section>`;
       else signInPage(me => { removeEventListener('hashchange', draw); document.body.classList.remove('signed-out'); history.replaceState(null, '', '#today'); res(me); });
     };
     addEventListener('hashchange', draw);
