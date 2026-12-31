@@ -369,13 +369,11 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
   body.in:not(.guest) nav svg.i{display:block;width:19px;height:19px;stroke-width:1.7}
   .nav-open .scrim{display:block;position:fixed;inset:0;z-index:20;background:rgb(0 0 0/.4)}.nav-open{overflow:hidden}.nav-open header{z-index:22}
 }
-/* The foot of the side bar: labelled rows like the sections above, or large icon buttons when it is narrow */
-@media(min-width:700px){.side{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px;padding-top:10px}.side :is(#gear,#theme,#slim){display:flex;align-items:center;justify-content:flex-start;width:100%;text-decoration:none;min-height:max(var(--tap),40px);padding:0 10px;gap:10px;font:500 15px/1.2 inherit;font-family:inherit}.side svg.i{width:20px;height:20px}}
-@media(min-width:1000px){.in:is(.slim,.studying) .side{gap:6px}.in:is(.slim,.studying) .side :is(#gear,#theme,#slim){justify-content:center;padding:0;min-height:44px}.in:is(.slim,.studying) .side .lb{display:none}.in:is(.slim,.studying) .side svg.i{width:22px;height:22px}}
-@media(min-width:700px) and (max-width:999px){.in .side{gap:6px}.in .side :is(#gear,#theme,#slim){justify-content:center;padding:0;min-height:44px}.in .side .lb{display:none}.in .side svg.i{width:22px;height:22px}}
+/* The foot of the side bar: large icon buttons, in a row, stacked when the bar is narrow */
+@media(min-width:700px){.side{gap:6px;padding-top:10px}.side :is(#gear,#theme,#slim){display:flex;align-items:center;justify-content:center;flex:1;width:auto;min-height:44px;padding:0;text-decoration:none}.side svg.i{width:22px;height:22px}.side :is(.pill,#update){flex:0 0 100%}}
+@media(min-width:1000px){.in:is(.slim,.studying) .side{flex-direction:column;flex-wrap:nowrap;gap:6px}.in:is(.slim,.studying) .side :is(#gear,#theme,#slim){flex:none;width:100%}}
+@media(min-width:700px) and (max-width:999px){.in .side{flex-direction:column;flex-wrap:nowrap;gap:6px}.in .side :is(#gear,#theme,#slim){flex:none;width:100%}}
 @media(min-width:700px) and (max-height:520px){.in .side :is(#theme,#slim){display:none}}
-@media(min-width:1000px) and (max-height:720px){body:not(.slim,.studying) .side{flex-direction:row;gap:6px}body:not(.slim,.studying) .side :is(#gear,#theme,#slim){flex:1;justify-content:center;padding:0;min-height:44px}body:not(.slim,.studying) .side .lb{display:none}body:not(.slim,.studying) .side{flex-wrap:wrap}body:not(.slim,.studying) .side :is(.pill,#update){flex:0 0 100%}}
-@media(max-width:699px){.side .lb{display:none}}
 </style>
 <script src="/js/tables.js"></script>
 </head>
@@ -404,9 +402,9 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
     <div class="side">
       <span id="store-kind" class="pill" role="status" hidden></span>
       <button id="update" title="Get the new version. Your place is kept." hidden>Update ready</button>
-      <a href="#data" id="gear" title="Account" aria-label="Account"><svg class="i" viewBox="-1 -1 26 26" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span class="lb">Account</span></a>
-      <button id="theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3 6.7 6.7M17.3 17.3 18.7 18.7M5.3 18.7 6.7 17.3M17.3 6.7 18.7 5.3"/></svg><span class="lb moon">Dark mode</span><span class="lb sun">Light mode</span></button>
-      <button id="slim"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14M16 9.5 13.5 12l2.5 2.5"/></svg><span class="lb">Collapse sidebar</span></button>
+      <a href="#data" id="gear" title="Account" aria-label="Account"><svg class="i" viewBox="-1 -1 26 26" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></a>
+      <button id="theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3 6.7 6.7M17.3 17.3 18.7 18.7M5.3 18.7 6.7 17.3M17.3 6.7 18.7 5.3"/></svg></button>
+      <button id="slim"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14M16 9.5 13.5 12l2.5 2.5"/></svg></button>
     </div>
   </div>
 </header>
