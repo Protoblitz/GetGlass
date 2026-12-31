@@ -146,7 +146,15 @@ function lockedPage() {
 // The site used to come with its own questions. Copies of those can still be in someone's account
 // (saved with a note or flag) or in a backup, so they are left out here.
 const RETIRED = new Set(['src_shared', 'src_demo_v1']);
+// Early imports saved these 13 under different origins. Match only the removed bank IDs.
+const REMOVED_IDS = new Set([
+  'q_14cpyjf2mxf', 'q_1whfdajl5kb', 'q_23l5eq75l37', 'q_264jivxjsex', 'q_26hfzfactxq',
+  'q_287xg2t0tc', 'q_2cea1fmy2nq', 'q_2cmpfht4zyw', 'q_4u3rfeydkb', 'q_9eewiwrr6j',
+  'q_asc99sn8ec', 'q_my30x2c5u8', 'q_x18d7yyutt',
+]);
+const removedQuestion = q => REMOVED_IDS.has(q.id) && !included.questions.has(q.id);
 function keepQuestion(q) {
+  if (removedQuestion(q)) return false;
   const occ = q.occurrences || [], mine = occ.filter(o => !RETIRED.has(o.sourceId));
   if (occ.length && !mine.length) return false;
   if (mine.length < occ.length) q.occurrences = mine;
@@ -198,6 +206,8 @@ async function boot() {
         S.questions.set(q.id, structuredClone(q));
       }
     }
+    const obsolete = qs.filter(removedQuestion).map(q => q.id);
+    if (obsolete.length) await S.store.delMany('questions', obsolete);
     qs.filter(keepQuestion).forEach(q => S.questions.set(q.id, fromLibrary(q)));
     applyTopicHints(questions(), TOPICS);
     ss.filter(soundSession).forEach(x => S.sessions.set(x.id, x));
@@ -229,7 +239,10 @@ function applyRemote(list) {
   for (const [coll, id, value] of list) {
     const base = included[coll]?.get(id);
     const doc = value ?? (base ? structuredClone(base) : null);
-    if (doc && coll === 'questions') fromLibrary(doc);
+    if (doc && coll === 'questions') {
+      if (removedQuestion(doc)) { S.store.del(coll, id).catch(e => showStatus('error', e.message)); continue; }
+      fromLibrary(doc);
+    }
     if (coll === 'meta') { if (doc) S.meta[id] = id === 'glasses' ? joinGlasses(S.meta[id], doc) : { ...S.meta[id], ...doc }; else if (/^(test|rps?)_/.test(id)) delete S.meta[id]; continue; }
     const map = S[coll]; if (!map || doc && (coll === 'sessions' && !soundSession(doc) || coll === 'questions' && !keepQuestion(doc) || coll === 'sources' && RETIRED.has(id))) continue;
     const P = S.practice, cur = coll === 'sessions' && map.get(id);
@@ -370,9 +383,7 @@ function note() {
 addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); route(); });
 
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-// Keep retired snapshots for past sessions and notes, outside the current practice pool.
-const retiredQuestion = q => q.origin === 'included' && included.questions.size > 0 && !included.questions.has(q.id);
-const questions = () => [...S.questions.values()].filter(q => !retiredQuestion(q));
+const questions = () => [...S.questions.values()];
 const sessions = () => [...S.sessions.values()];
 // Scores leave out answers Claude wasn't sure of, and with the choice on Progress everything without an official key.
 const officialOnly = () => !!S.meta.settings.official;
@@ -890,7 +901,7 @@ function viewBank() {
       <select id="bdi" aria-label="Difficulty">${diffOptions(questions(), BANK.diff)}</select>
       ${levelsHere().length ? `<select id="bex" aria-label="Exam level">${levelOptions(BANK.exam)}</select>` : ''}
       <select id="bst" aria-label="Show">
-        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...([...S.questions.values()].some(retiredQuestion) ? [['retired', 'Retired questions']] : []), ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <select id="bso" aria-label="Sort by">${[['area', 'Sort by topic'], ...(S.sources.size ? [['repeat', 'Sort by most repeated']] : []), ['weak', 'Sort by weakest first'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div></details>
@@ -1002,7 +1013,7 @@ function groupedRows(list) {
 
 function filterBank() {
   const words = BANK.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const pool = BANK.status === 'retired' ? [...S.questions.values()].filter(retiredQuestion) : questions();
+  const pool = questions();
   const famSize = new Map(); for (const q of pool) famSize.set(q.familyId, (famSize.get(q.familyId) || 0) + 1);
   const repeats = repeated(questions());
   const list = sortQuestions(pool.filter(q => {

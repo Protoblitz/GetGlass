@@ -42,9 +42,9 @@ try {
     const { openStore } = await import('/js/store.js');
     const store = await openStore('device@example.com', { temporary: true });
     await store.put('meta', { id: 'device-check', ok: true });
-    // A note can keep a snapshot of a built-in question after the bank drops it.
-    await store.put('questions', { id: 'former', origin: 'included', stem: 'Retired item', choices: [],
-      occurrences: [], familyId: 'former', notes: 'Keep this note' });
+    // Old imports can have different origins even when the bank ID is identical.
+    await store.put('questions', { id: 'q_14cpyjf2mxf', origin: 'imported', stem: 'Old item', choices: [], occurrences: [] });
+    await store.put('questions', { id: 'q1', origin: 'included', stem: 'Practice', choices: [], occurrences: [], notes: 'Keep this note' });
     if (await store.settle()) throw Error('Could not sync');
     if (!(await store.all('meta')).some(x => x.id === 'device-check')) throw Error('Missing study item');
     if (!await store.get('meta', 'device-check')) throw Error('Shared tab could not read its own work');
@@ -57,12 +57,13 @@ try {
   await tab.goto(url + '#bank');
   await tab.waitForSelector('#bq');
   assert.equal(await tab.getAttribute('#bq', 'placeholder'), 'Search 1 question');
-  await tab.click('#bfold > summary');
-  await tab.selectOption('#bst', 'retired');
-  assert.match(await tab.innerText('#blist'), /Retired item/);
+  assert.equal(await tab.locator('#bst option[value="retired"]').count(), 0);
   await tab.locator('#blist .qsum').first().click();
   assert.equal(await tab.inputValue('#blist .e-note'), 'Keep this note');
-  await tab.waitForSelector('body.in');
+  await tab.waitForFunction(async () => {
+    const r = await fetch('/api/docs?since=0', { headers: { 'x-study-account': encodeURIComponent('device@example.com') } });
+    return r.ok && (await r.json()).docs.some(([coll, id, doc]) => coll === 'questions' && id === 'q_14cpyjf2mxf' && doc === null);
+  });
   await p.evaluate(() => { location.hash = '#data'; });
   await p.locator('#signout').waitFor();
   await context.setOffline(true);
