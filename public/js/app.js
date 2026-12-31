@@ -547,7 +547,7 @@ const bars = [...document.querySelectorAll('meta[name=theme-color]')], barWas = 
 function nameTheme() { const pick = document.documentElement.dataset.theme; if (S.loaded) bars.forEach((m, i) => { m.content = pick ? barWas[pick === 'dark' ? 1 : 0] : barWas[i]; }); const b = $('#theme'), to = `Switch to ${isDark() ? 'light' : 'dark'} mode`; b.title = to; b.setAttribute('aria-label', to); b.classList.toggle('to-light', isDark()); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', nameTheme);
 $('#theme').onclick = () => setTheme(isDark() ? 'light' : 'dark');
-function setSlim(on) { document.body.classList.toggle('slim', on); const b = $('#slim'); b.title = on ? 'Widen the side bar' : 'Shrink the side bar'; b.setAttribute('aria-label', b.title); }
+function setSlim(on) { document.body.classList.toggle('slim', on); const b = $('#slim'); b.title = on ? 'Expand sidebar' : 'Collapse sidebar'; b.setAttribute('aria-label', b.title); }
 $('#slim').onclick = () => { const on = !document.body.classList.contains('slim'); setSlim(on); localStorage.setItem('study-slim', on ? '1' : ''); };
 setSlim(localStorage.getItem('study-slim') === '1'); nameTheme();
 
