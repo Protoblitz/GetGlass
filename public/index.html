@@ -385,7 +385,7 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 :root[data-calm] *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 .avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--on);font-size:14px;font-weight:600;line-height:1}
 .avatar.big{width:72px;height:72px;font-size:32px}img.avatar{object-fit:cover}.avatar{flex:none}
-.card{margin-bottom:18px}#mine .card{padding:0;background:none;border:0;min-height:0;text-align:left}.card .who{margin:12px 0}.card .bio,.bio{margin:0 0 6px;overflow-wrap:anywhere}
+.card{margin-bottom:18px}.card:has(>.who){min-height:0;padding:8px 0 0}.card .who{margin:12px 0}.card .bio,.bio{margin:0 0 6px;overflow-wrap:anywhere}
 #pbio{width:100%;box-sizing:border-box;resize:vertical}
 .who{display:flex;gap:18px;align-items:center;margin:4px 0 18px}.who p{margin:0;overflow-wrap:anywhere}.who .name{font-size:28px;font-weight:700;line-height:1.2}
 .stats{display:flex;flex-wrap:wrap;gap:1px;list-style:none;margin:0 0 20px;padding:0;background:var(--line);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden}
