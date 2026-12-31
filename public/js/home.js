@@ -5,26 +5,27 @@ const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const date = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const DAY = 864e5, num = n => n.toLocaleString();
 
-// ---- The logo with its gaps closed. It fills from the base up, and the top of the fill is the pages' V. ----
+// ---- The logo with its gaps closed. It fills from the base up, and the top of the fill curves like liquid. ----
 const SHAPE = '<path d="M12 10 50 21.8 88 10 75 50 50 61 25 50Z" stroke-width="4" stroke-linejoin="round"/><path d="M43 57H57V80H43z" stroke="none"/><rect x="24" y="79" width="52" height="14" rx="5" stroke="none"/>';
-// Where the point of the V sits when 0, 1/40, 2/40 ... of the logo's area is filled, so half the questions is half the blue.
-const LEVELS = [101, 95.4, 93.3, 91.5, 89.7, 87.8, 85.8, 83.2, 77.5, 70.8, 64.2, 60, 58.3, 56.6, 54.9, 53.3, 51.7, 50.1, 48.6, 47.1, 45.6, 44.1, 42.7, 41.3, 39.9, 38.5, 37.1, 35.8, 34.5, 33.2, 31.9, 30.6, 29.4, 28.1, 26.9, 25.7, 24.5, 23.3, 22.2, 21, 19];
-function vee(share) {
+// The top of the fill is a meniscus: flat in the middle, curling up at the walls. This is where its middle sits when
+// 0, 1/40, 2/40 ... of the logo's area is filled, so half the questions is half the blue.
+const LEVELS = [100, 91.7, 89.9, 88.1, 86.3, 84.5, 82.6, 80.6, 76, 69.3, 62.6, 57.4, 54.9, 53, 51.3, 49.6, 48, 46.4, 44.8, 43.2, 41.7, 40.2, 38.7, 37.2, 35.8, 34.4, 33, 31.6, 30.2, 28.9, 27.6, 26.3, 25, 23.7, 22.4, 21.2, 20, 18.7, 17.3, 15.6, 7];
+function surface(share) {
   const at = Math.max(0, Math.min(1, share)) * 40, i = Math.min(39, Math.floor(at));
-  const y = LEVELS[i] + (LEVELS[i + 1] - LEVELS[i]) * (at - i), side = y - 15.53;
-  return `M0 ${side}L50 ${y}L100 ${side}V130H0z`;
+  const y = LEVELS[i] + (LEVELS[i + 1] - LEVELS[i]) * (at - i);
+  return `M0 ${y - 5}C22 ${y - 4} 26 ${y} 50 ${y}S78 ${y - 4} 100 ${y - 5}V130H0z`;
 }
 let shown = null; // what the logo last showed, so finishing a set visibly raises it
 export function glass(share, note = 'Fills as you learn questions') {
   const pct = !share ? '0%' : share < .01 ? 'Under 1%' : Math.floor(share * 100) + '%';
-  return `<figure class="cup"><svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${vee(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg><figcaption><b>${pct} full</b>${note}</figcaption></figure>`;
+  return `<figure class="cup"><svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${surface(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg><figcaption><b>${pct} full</b>${note}</figcaption></figure>`;
 }
 export function pour(share) {
   const from = shown ?? share, path = document.querySelector('#level path'); shown = share;
   if (!path) return;
-  if (from === share || matchMedia('(prefers-reduced-motion:reduce)').matches) { path.setAttribute('d', vee(share)); return; }
+  if (from === share || matchMedia('(prefers-reduced-motion:reduce)').matches) { path.setAttribute('d', surface(share)); return; }
   const t0 = performance.now();
-  const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 900)), e = 1 - (1 - k) ** 3; path.setAttribute('d', vee(from + (share - from) * e)); if (k < 1 && path.isConnected) requestAnimationFrame(step); };
+  const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 900)), e = 1 - (1 - k) ** 3; path.setAttribute('d', surface(from + (share - from) * e)); if (k < 1 && path.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 
