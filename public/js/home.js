@@ -16,7 +16,8 @@ function vee(share) {
 }
 let shown = null; // what the logo last showed, so finishing a set visibly raises it
 export function glass(share) {
-  return `<svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${vee(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg>`;
+  const pct = !share ? '0%' : share < .01 ? 'Under 1%' : Math.floor(share * 100) + '%';
+  return `<figure class="cup"><svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${vee(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg><figcaption><b>${pct} full</b>Fills as you learn questions</figcaption></figure>`;
 }
 export function pour(share) {
   const from = shown ?? share, path = document.querySelector('#level path'); shown = share;

@@ -31,4 +31,10 @@ await p.keyboard.press('?'); assert.equal(await shown(), true); await p.keyboard
 await p.click('#find'); await p.keyboard.type('which'); await p.locator('#palette li', { hasText: 'Question' }).first().click(); await p.waitForSelector('#bq'); assert.ok((await p.inputValue('#bq')).length > 5); console.log('ok  a question opens in the bank');
 await p.setViewportSize({ width: 375, height: 700 }); await p.click('#find'); assert.equal(await shown(), true);
 assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({ path: process.env.SHOT || '/dev/null', type: 'png' }).catch(() => {}); console.log('ok  search works on a phone');
+await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(U + '#plan'); await p.waitForSelector('.incl');
+const total = () => p.innerText('.inplan b'), every = await total();
+await p.click('[data-group=District]'); const district = await total(); assert.notEqual(district, every);
+await p.click('[data-group=ICDC]'); assert.notEqual(await total(), district); await p.click('.picks3 input[value=full]'); await p.waitForTimeout(800);
+await p.reload(); await p.waitForSelector('.incl'); assert.equal(await p.isChecked('[data-group=District]'), true); assert.equal(await p.isChecked('[data-group=all]'), false); console.log('ok  the plan keeps what goes in');
+await p.goto(U + '#today'); await p.waitForSelector('.cup'); assert.ok((await p.locator('.cup').boundingBox()).width >= 160); assert.match(await p.innerText('.cup'), /full/); console.log('ok  the glass is large and says how full it is');
 assert.deepEqual(errors, []); await b.close();

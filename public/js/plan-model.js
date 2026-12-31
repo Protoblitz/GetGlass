@@ -9,7 +9,7 @@
 // The log can also be worked out from saved answers. Saving it only keeps it from ever going down.
 import { STUDY } from './study-config.js';
 import { next, dayStart } from './scheduler.js';
-import { COMPETITION, historyHere, localISO, scorable } from './model.js';
+import { COMPETITION, DUPLICATES, difficulty, examLevels, historyHere, localISO, repeated, scorable } from './model.js';
 
 const DAY = 864e5, C = STUDY.plan;
 export const TARGETS = { light: 0.5, medium: 0.75, full: 1 };
@@ -19,6 +19,19 @@ export const examStart = () => local(COMPETITION.startDate);
 const iso = t => localISO(new Date(t));
 const weightOf = (days, t) => { const d = new Date(t).getDay(); return !days.includes(d) ? 0 : d === 0 || d === 6 ? C.weekend : 1; };
 
+// What goes into the plan. pick: { exams: ['District', 'ICDC', 'Duplicates'], diff: { ICDC: ['hard'] } }. A question is in if it
+// belongs to any picked group at a difficulty picked for that group; no difficulty picked means any. No group picked means every
+// question, and diff.all then narrows by difficulty. It applies to the whole plan, so it is read from the latest choice.
+export const GROUPS = ['District', 'Association', 'ICDC', DUPLICATES];
+export const pickOf = plan => { const p = plan?.history?.[plan.history.length - 1]?.pick; return { exams: p?.exams || [], diff: p?.diff || {} }; };
+export const groupsOf = (q, repeats) => [...new Set(examLevels(q).map(l => l === 'State' ? 'Association' : l)), ...(repeats.has(q.familyId) ? [DUPLICATES] : [])];
+export function planned(questions, plan, ratings) {
+  const { exams, diff } = pickOf(plan), any = (g, q) => !diff[g]?.length || diff[g].includes(difficulty(q, ratings));
+  if (!exams.length) return diff.all?.length ? questions.filter(q => any('all', q)) : questions;
+  const repeats = repeated(questions);
+  return questions.filter(q => { const mine = groupsOf(q, repeats); return exams.some(g => mine.includes(g) && any(g, q)); });
+}
+
 // The choice that held on a given day, or null for none.
 export function choiceOn(plan, t) {
   const day = iso(t), h = (plan?.history || []).filter(x => x.from <= day).pop();
@@ -27,13 +40,14 @@ export function choiceOn(plan, t) {
 // A plan picked to begin on a later day, or null.
 export function coming(plan, now = Date.now()) { const h = choiceOn(plan, now) ? null : (plan?.history || []).find(x => x.from > iso(now)); return h && TARGETS[h.target] ? h : null; }
 // Begins the plan on another day, and forgets what days before it asked for. Finished days stay finished.
-export const startOn = (plan, from, now = Date.now()) => { const c = choiceOn(plan, now) || coming(plan, now); return c ? { ...plan, id: 'plan', history: [{ target: c.target, days: c.days, from }] } : plan; };
+export const startOn = (plan, from, now = Date.now()) => { const c = choiceOn(plan, now) || coming(plan, now); return c ? { ...plan, id: 'plan', history: [{ target: c.target, days: c.days, ...(c.pick && { pick: c.pick }), from }] } : plan; };
 // The day the plan began or begins, or null.
 export const beginsOn = plan => (plan?.history || []).find(x => TARGETS[x.target])?.from || null;
 // Sets today's choice, or changes the one that is coming. A second change on the same day replaces the first.
 export function choose(plan, change, now = Date.now()) {
   const next = coming(plan, now), day = next ? next.from : iso(now), was = next || choiceOn(plan, now) || { target: null, days: ALL_DAYS };
-  return { ...plan, id: 'plan', history: [...(plan?.history || []).filter(x => x.from < day), { target: was.target, days: was.days, ...change, from: day }] };
+  const pick = plan?.history?.[plan.history.length - 1]?.pick; // kept even while no plan is running
+  return { ...plan, id: 'plan', history: [...(plan?.history || []).filter(x => x.from < day), { target: was.target, days: was.days, ...(pick && { pick }), ...change, from: day }] };
 }
 
 // One day's share. Whatever is left to try is spread over the study days left, so a missed day just makes the
@@ -57,7 +71,8 @@ export function ahead(choice, { total, tried, now = Date.now(), n = 7, exam = ex
 
 // Walks through every answer in order and works out each day: what was asked for, what was done, and whether it was finished.
 // Days with a plan and no answers are in there too, so a missed one shows. The day a plan began is never a missed one.
-export function progress(questions, sessions, plan, glasses, now = Date.now()) {
+export function progress(all, sessions, plan, glasses, now = Date.now(), ratings = null) {
+  const questions = planned(all, plan, ratings); // only what was put in the plan counts, here and toward each day
   const byId = new Map(questions.map(q => [q.id, q])), live = new Set(questions.filter(scorable).map(q => q.familyId));
   const exam = examStart(), today = dayStart(now), fam = new Map(), days = {}, total = live.size;
   const att = historyHere(sessions, byId).filter(a => live.has(a.familyId));

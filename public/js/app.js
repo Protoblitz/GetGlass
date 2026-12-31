@@ -12,7 +12,7 @@ import { askSignIn, viewPeople } from './account.js';
 import { glass, pour, graphs, testScores, drawGraphs } from './home.js';
 import { makeTests } from './tests.js';
 import { isTest, mergeTests, regrade } from './tests-model.js';
-import { ALL_DAYS, joinGlasses, progress, toSave } from './plan-model.js';
+import { ALL_DAYS, joinGlasses, pickOf, planned, progress, toSave } from './plan-model.js';
 import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
@@ -410,7 +410,7 @@ matchMedia('(min-width: 700px)').addEventListener('change', () => drawer(false))
 addEventListener('popstate', () => drawer(false));
 // Works out today, saves finished days, and says when one is done.
 function note() {
-  const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses), was = S.meta.glasses, doc = toSave(was, p);
+  const p = progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS), was = S.meta.glasses, doc = toSave(was, p);
   if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); }
   return { p };
 }
@@ -534,10 +534,12 @@ const TODAY = "Today's plan", WARMUP = 'Warm-up';
 // The next piece of today: its share of new ones and reviews, up to `set` at a time. With nothing left, a short smart pick.
 function startToday() {
   const open = waitingSets().find(s => s.label === TODAY && localISO(new Date(lastAt(s))) === localISO()); if (open) return resumeSet(open.id);
-  const t = progress(questions(), sessions(), S.meta.plan, S.meta.glasses).today, size = STUDY.plan.set;
-  if (!t?.left) return startSession({ mode: 'adaptive', n: t ? 10 : size });
+  const t = progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS).today, size = STUDY.plan.set;
+  // A plan that leaves things out asks only from what it holds.
+  const { exams, diff } = pickOf(S.meta.plan), only = exams.length || diff.all?.length ? new Set(planned(questions(), S.meta.plan, RATINGS).map(q => q.id)) : null;
+  if (!t?.left) return startSession({ mode: 'adaptive', n: t ? 10 : size, only });
   const n = t.left <= size * 1.25 ? t.left : size;
-  startSession({ mode: 'adaptive', n, fresh: Math.round(n * t.freshLeft / (t.freshLeft + t.reviewLeft)), label: TODAY });
+  startSession({ mode: 'adaptive', n, fresh: Math.round(n * t.freshLeft / (t.freshLeft + t.reviewLeft)), label: TODAY, only });
 }
 
 // ---------------------------------------------------------------------------
@@ -568,7 +570,7 @@ function bindStart() {
 // ---------------------------------------------------------------------------
 // n of 0 means no limit: questions arrive BATCH at a time until you end the set.
 const BATCH = 20;
-const pickMore = (mix, except, n) => pickQuestions(questions(), sessions(), { perDay: Math.max(STUDY.newPerDay, progress(questions(), sessions(), S.meta.plan, S.meta.glasses).today?.fresh || 0), ...mix, ratings: RATINGS, level: level(), except, n });
+const pickMore = (mix, except, n) => pickQuestions(questions(), sessions(), { perDay: Math.max(STUDY.newPerDay, progress(questions(), sessions(), S.meta.plan, S.meta.glasses, Date.now(), RATINGS).today?.fresh || 0), ...mix, ratings: RATINGS, level: level(), except, n });
 const mixOf = s => ({ mode: s.mode, ia: s.ia, diff: s.diff, exam: s.exam });
 // Practice sets left halfway, newest first. They wait on Home and on the Practice page until resumed or ended.
 const lastAt = s => s.items[s.items.length - 1]?.at || s.startedAt;
@@ -1379,7 +1381,7 @@ const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSes
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
-const PLANNER = makePlan({ goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
+const PLANNER = makePlan({ questions, ratings: () => RATINGS, goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });
 globalThis.appStarted = true; // js/offline.js checks this
 // Save the open session on this device before the offline update loads.
 globalThis.readyToReload = async () => {
