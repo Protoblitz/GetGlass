@@ -72,10 +72,14 @@ try {
   await p.waitForSelector('body.in', { state: 'detached' });
   await p.waitForSelector('.hero');
   await signIn(false);
-  await p.evaluate(() => {
-    localStorage.setItem('study-active', String(Date.now() - 901000));
+  const idleFor = minutes => p.evaluate(n => {
+    localStorage.setItem('study-active', String(Date.now() - n * 60000));
     document.dispatchEvent(new Event('visibilitychange'));
-  });
+  }, minutes);
+  await idleFor(59);
+  assert.ok(await p.evaluate(() => localStorage.getItem('study-session')));
+  assert.ok(await p.isVisible('body.in'));
+  await idleFor(60);
   await p.waitForSelector('.hero');
   await signIn(true);
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('study-me')).remember), true);
