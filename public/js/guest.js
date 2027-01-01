@@ -1,4 +1,4 @@
-// Guest mode: the sample questions without an account. Everything a guest does stays in this browser, in a store of its own
+// Guest mode: studying without an account. Everything a guest does stays in this browser, in a store of its own
 // that never talks to the server, until they sign in to a new account.
 import { openStore, forgetDevice } from './store.js';
 
@@ -6,15 +6,6 @@ const KEY = 'study-guest';
 export const GUEST = { guest: true, email: 'guest', admin: false }; // no @, so it can't be anyone's account
 export const isGuest = () => localStorage.getItem(KEY) === '1';
 export const setGuest = on => on ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY);
-
-// What a guest has done with the samples: each question's latest first try.
-export function guestScore(questions, sessions) {
-  const last = new Map(), ids = new Set(questions.map(q => q.id));
-  for (const i of sessions.flatMap(s => s.items || []).filter(i => !i.retry && ids.has(i.qid)).sort((a, b) => a.at - b.at)) last.set(i.qid, i);
-  const tries = [...last.values()], topics = new Map();
-  for (const q of questions) { const i = last.get(q.id); if (!i) continue; const r = topics.get(q.ia) || [0, 0]; r[1]++; if (i.correct) r[0]++; topics.set(q.ia, r); }
-  return { total: questions.length, answered: tries.length, right: tries.filter(i => i.correct).length, topics: [...topics] };
-}
 
 // Moves a guest's questions and answers into the account that just signed in, but only a new one: someone's own progress should
 // not get samples mixed in. The page can close at any point: everything is saved in one go, and a move that was saved but not
@@ -24,7 +15,7 @@ export async function moveGuest(store) {
   const from = await openStore(GUEST.email, { local: true });
   let did = null;
   try {
-    const got = await Promise.all(['questions', 'sources', 'sessions'].map(async c => [c, await from.all(c)]));
+    const got = await Promise.all(['questions', 'sources', 'sessions', 'meta'].map(async c => [c, await from.all(c)]));
     if (got[2][1].some(s => s.items?.length)) {
       const have = new Set((await store.all('sessions')).map(s => s.id)), done = got[2][1].every(s => have.has(s.id));
       const isNew = !have.size && !(await store.all('questions')).length;
@@ -41,23 +32,13 @@ export async function moveGuest(store) {
 // Another tab signed in or erased the answers: this one follows, instead of taking answers it can no longer save.
 export const followTabs = () => addEventListener('storage', e => { if (e.key === KEY && !e.newValue) location.reload(); });
 
-export function makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere }) {
-  const go = () => { const open = waitingSets()[0]; if (open) resumeSet(open.id); else if (!questions().length) trySamples(20); else startSession({ mode: 'mixed', n: 20, label: 'Sample questions' }); };
+export function makeGuest({ main, questions, startSession, trySamples }) {
   const keep = () => `<div class="panel keep"><h2>Keep Your Progress</h2>
-    <p>Your answers are saved only in this browser. If you clear it or switch devices, they're gone. Sign in with Google and they move into your new account, where you can follow a daily plan and challenge friends.</p>
+    <p>Your answers are saved only in this browser. If you clear it or switch devices, they're gone. Sign in with Google and they move into your new account, which syncs and adds friends and chapters.</p>
     <p><a class="btn" href="#signin">Sign In</a></p></div>`;
-  function view() {
-    const g = guestScore(questions(), sessions()), open = waitingSets()[0];
-    main.innerHTML = `<section class="band"><div class="wrap narrow">
-      <h1>${g.answered ? `${g.right} of ${g.answered} right` : 'Sample questions'}</h1>
-      <p class="lead">${!g.answered ? 'Twenty questions written for this site, with explanations.' : g.answered < g.total ? `${many(g.total - g.answered, 'question')} left to try.` : `You've tried all ${g.total}.`}</p>
-      <p class="row"><button class="btn primary" id="go">${open ? 'Keep Going' : g.answered ? 'Practice Again' : 'Start'}</button></p>
-      ${g.topics.length ? `<h2>By Topic</h2><div class="bars">${g.topics.map(([k, [c, n]]) => `<div class="brow"><span>${esc(k || 'No topic')}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
-      ${keep()}
-      <p><button class="link" id="wipe">Erase My Answers and Leave</button></p>
-    </div></section>`;
-    $('#go').onclick = go;
-    $('#wipe').onclick = e => { if (confirmInline(e.target, "Click again. This can't be undone")) forgetHere(); };
-  }
-  return { view, keep, start: () => trySamples(20) };
+  // The pages that are about other people, so they need to know who you are.
+  const wall = () => { main.innerHTML = `<section class="band"><div class="wrap narrow"><h1>Sign In to Use This</h1><p class="lead">Friends, challenges and chapters need an account. Everything else works without one.</p><p><a class="btn primary" href="#signin">Sign In</a></p></div></section>`; };
+  // A first visit opens on twenty questions. Without the bank (no server), the samples stand in.
+  const start = () => questions().length ? startSession({ mode: 'mixed', n: 20, label: 'First 20 questions' }) : trySamples(20);
+  return { wall, keep, start };
 }
