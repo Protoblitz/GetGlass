@@ -7,6 +7,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const U = localSite(), OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
 const person = async (w = 1280, h = 900, scheme = 'light') => {
   const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack));
+  // The sign-in page loads Google's script; the test doesn't depend on Google being reachable.
+  await c.route('https://accounts.google.com/gsi/client', r => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{id:{initialize(){},renderButton(){}}}}' }));
   p.calls = []; p.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) p.calls.push(`${r.method()} ${u.pathname}`); });
   return p;
 };
@@ -22,18 +24,18 @@ const login = async (p, email) => { assert.equal(await p.evaluate(async email =>
 const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/g-${n}.png` }); };
 const main = p => p.innerText('main'), dbs = p => p.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
 const answer = async (p, n) => { for (let i = 0; i < n; i++) { await p.click('.choice'); await p.click('[data-sure=sure]'); await p.waitForSelector('#why'); await p.click('#next'); } };
-const start = async p => { await p.goto(U); await p.click('.hero .try a'); await p.waitForSelector('.choice'); };
+const start = async p => { await p.goto(U); await p.click('.hero .try a'); await p.click('.guestbtn'); await p.waitForSelector('.choice'); };
 
-const a = await person(); await a.goto(U); await a.waitForSelector('.hero .try'); await shot(a, 'front'); await a.click('.hero .try a'); await a.waitForSelector('.choice');
+const a = await person(); await a.goto(U); await a.waitForSelector('.hero .try'); await shot(a, 'front'); await a.click('.hero .try a'); await a.click('.guestbtn'); await a.waitForSelector('.choice');
 assert.match(await a.innerText('.qhead'), /1 of 20/); assert.match(await main(a), /saved only in this browser/); await shot(a, 'question');
-await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSelector('#why'); assert.match(await main(a), /Why it's right/); assert.doesNotMatch(await main(a), /Next review/); await a.click('#next');
+await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSelector('#why'); assert.match(await main(a), /Why it's right/); assert.match(await main(a), /Next review|It comes back later/); await a.click('#next');
 await answer(a, 2); await a.reload(); await a.waitForSelector('.choice'); assert.match(await a.innerText('.qhead'), /Question 4 of/); console.log('ok  one click to the first of 20 questions, and a reload keeps the place');
 for (const h of ['plan', 'questions', 'progress', 'profile', 'mock-tests', 'flashcards']) { await a.evaluate(h => { location.hash = h; }, h); await a.waitForTimeout(300); assert.doesNotMatch(await main(a), /Sign In to Use This/, h); }
 const all = await a.evaluate(async () => (await (await fetch('/api/bank')).json()).questions.length); a.calls.pop(); assert.ok(all > 20);
 await a.evaluate(() => { location.hash = 'questions'; }); await a.waitForFunction(n => document.querySelector('main').innerText.replaceAll(',', '').includes(n), String(all)); console.log('ok  a guest has the whole bank and the study pages');
 for (const h of ['people', 'chapter', 'challenge', 'members']) { await a.evaluate(h => { location.hash = h; }, h); await a.waitForFunction(() => /Sign In to Use This/.test(document.querySelector('main').innerText)); }
 console.log('ok  pages about other people ask for an account');
-assert.deepEqual([...new Set(a.calls)], ['GET /api/me', 'GET /api/bank']); console.log('ok  nothing but the bank is asked of the server');
+assert.deepEqual([...new Set(a.calls)], ['GET /api/me', 'GET /api/signin', 'GET /api/bank']); console.log('ok  only the sign-in button and the bank are asked of the server');
 await a.click('nav .gi'); await a.waitForSelector('.signin'); assert.match(await main(a), /guest answers move/); await a.goBack(); await a.waitForSelector('body.in.guest'); console.log('ok  back from the sign-in page to the same answers');
 await a.evaluate(() => { location.hash = 'practice'; }); await a.waitForSelector('.choice'); await answer(a, 2);
 
@@ -70,7 +72,7 @@ await d.evaluate(() => { location.hash = 'profile'; }); await d.waitForSelector(
 for (const [w, h, s] of [[390, 844, 'light'], [390, 844, 'dark'], [320, 568, 'light'], [820, 1180, 'dark'], [844, 390, 'light']]) {
   const p = await person(w, h, s), at = `${w}-${s}`; await p.goto(U); await p.waitForSelector('.hero .try'); await shot(p, 'front-' + at);
   assert.ok(await p.evaluate(() => { const r = document.querySelector('.hero .try a').getBoundingClientRect(); return r.height > 30 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.try'); }), at + ': link hidden');
-  await p.click('.hero .try a'); await p.waitForSelector('.choice'); await answer(p, 1); await p.evaluate(() => { location.hash = '#home'; }); await p.waitForSelector('body.in.guest'); await shot(p, 'home-' + at);
+  await p.click('.hero .try a'); await p.click('.guestbtn'); await p.waitForSelector('.choice'); await answer(p, 1); await p.evaluate(() => { location.hash = '#home'; }); await p.waitForSelector('body.in.guest'); await shot(p, 'home-' + at);
   assert.ok(await p.isVisible('nav .gi') || await p.isVisible('#menu'), at); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, at); await p.context().close();
 }
 console.log('ok  fits phones and iPads');
