@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const U = localSite(), errors = [], b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 375, height: 700 } })).newPage();
-p.on('pageerror', e => { if (!/gis is not defined/.test(e.message)) errors.push(e.message); }); p.setDefaultTimeout(8000);
+p.on('pageerror', e => { if (!/gis is not defined/.test(e.message)) errors.push(e.message); }); await p.context().addInitScript(() => { try { localStorage.setItem('study-tour', 'off'); } catch { /* a blank page has no storage */ } }); p.setDefaultTimeout(8000);
 await p.goto(U);
 await p.evaluate(async email => {
   const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();

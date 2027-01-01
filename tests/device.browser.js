@@ -7,6 +7,7 @@ const url = localSite();
 const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {});
 try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.addInitScript(() => { try { localStorage.setItem('study-tour', 'off'); } catch { /* a blank page has no storage */ } });
   const errors = [];
   context.on('weberror', e => errors.push(e.error().message));
   // Use the dev server's signed test identities, without loading Google or the full study bank.
