@@ -2,6 +2,7 @@
 // app.js passes in its state and helpers, so this file never touches storage or the router directly.
 import { BLUEPRINTS, ACTIVE_BLUEPRINT, COMPETITION, DIFFICULTIES, NO_TOPIC, difficulty, iaStats, normText, resumeAt, scorable, shownChoices } from './model.js';
 import { examsAt, pickExams, buildTest, gradeTest, isTest, markAnswer, pacing, switches, paceFor, poolOf, resplit, shareOut, swapFor, timeAway, topicPlan } from './tests-model.js';
+import { REPORT_BTN } from './report.js';
 
 const MAX = 200, SIZES = [25, 50, 100];
 const BLANK = { n: 100, mix: 'Association', diff: 'any', split: null, topics: null, mode: 'mixed', exam: [], source: '', minutes: paceFor(100), each: false, picked: [], without: [] };
@@ -316,7 +317,7 @@ export function makeTests(app) {
     <section class="study taking ${S.hideNums ? 'shut' : ''}">
       ${app.numsPanel(nums, 'Questions in this test', P.check ? '' : '<button class="btn small" id="done">Finish Test</button>')}
       <div class="q">
-        <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button>`}</div>
+        <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<span class="qacts">${REPORT_BTN}<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button></span>`}</div>
         ${P.check ? `<h1 class="check" tabindex="-1">Hand It In?</h1><p class="lead">${[blank ? `${many(blank, 'question')} ${blank === 1 ? 'is' : 'are'} blank` : 'Every question is answered', flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} flagged` : ''].filter(Boolean).join(', and ')}.</p>
         <div class="act"><button class="guess" id="back">Keep Working</button>${blank ? '<button class="guess" id="first">Go to the First Blank</button>' : ''}<button class="btn primary" id="hand">Hand In</button></div>` : `
         ${app.keyNote(q)}<h1 class="stem" tabindex="-1">${esc(q.stem)}</h1>
@@ -339,6 +340,7 @@ export function makeTests(app) {
     // Leaving stops the clock. The test waits on the Test page and on Home.
     on('#quit', () => { spend(P); app.saveSession(s); S.practice = null; app.go('#mock-tests'); });
     app.bindNums();
+    on('#report', () => app.report(q.id, q.stem));
     on('#flag', () => { app.editQ(q, { flagged: !q.flagged }); take(); $('#flag').focus({ preventScroll: true }); });
   }
   function handIn(note) {

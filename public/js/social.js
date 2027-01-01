@@ -55,10 +55,10 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
     } catch (e) { if (want === name && $('#who')) $('#who').textContent = why(e); }
   }
   async function reports() {
-    page('<h1>Reported Questions</h1><div id="rlist"><p class="muted">Loading…</p></div>');
+    page('<h1>Reports and Feedback</h1><div id="rlist"><p class="muted">Loading…</p></div>');
     try {
       const { list } = await api('GET', '/reports'); if (!$('#rlist')) return;
-      $('#rlist').innerHTML = list.length ? `<ul class="missed">${list.map(r => `<li>${esc(r.stem)}<br><span class="muted small">${esc(r.reason)} · ${esc(r.email)} · ${esc(r.qid)}</span><br><button class="btn small" data-done="${r.id}">Done</button></li>`).join('')}</ul>` : '<p class="muted">Nothing reported.</p>';
+      $('#rlist').innerHTML = list.length ? `<ul class="missed">${list.map(r => { const fed = r.qid.startsWith('feedback:'); return `<li>${fed ? `<b>${esc(r.stem)}:</b> ${esc(r.reason)}` : esc(r.stem)}<br><span class="muted small">${fed ? 'Feedback' : esc(r.reason)} · ${esc(r.email || 'Guest')}${fed ? '' : ` · ${esc(r.qid)}`}</span><br><button class="btn small" data-done="${r.id}">Done</button></li>`; }).join('')}</ul>` : '<p class="muted">Nothing reported.</p>';
       document.querySelectorAll('[data-done]').forEach(b => b.onclick = async () => { try { await api('POST', '/reports/done', { id: b.dataset.done }); reports(); } catch (e) { toast(why(e), true); } });
     } catch (e) { toast(why(e), true); }
   }
