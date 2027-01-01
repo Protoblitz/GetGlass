@@ -27,7 +27,7 @@ import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
-import { startTour, sampleCard, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
+import { startTour, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
 import { EVENTS } from './events.js';
 import { openReport, REPORT_BTN, FEEDBACK, bindFeedback } from './report.js';
 import { makeDaily, dailyStreak, answeredToday } from './daily.js';
@@ -242,8 +242,9 @@ async function boot() {
   const open = [...S.sessions.values()].filter(x => !x.endedAt && x.queue && x.queue.slice(x.idx).some(id => S.questions.has(id))).sort((a, b) => b.startedAt - a.startedAt)[0];
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
   // Someone brand new is shown around first, once. An invite or a link to a page goes straight there.
-  const tour = !sessions().length && !S.meta.settings.toured && ['', '#home'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
+  const tour = !sessions().length && !S.meta.settings.toured && ['', '#home', '#sample'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
   if (guest && !sessions().length && !tour) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
+  if (location.hash === '#sample') history.replaceState(null, '', '#home');
   route();
   if (tour) beginTour(() => { if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true }); });
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
@@ -268,20 +269,72 @@ function setupCard() {
     },
   };
 }
+// The first run goes: who you are, a sample question on the practice screen, then the rest of the site.
+// INTRO holds where someone is in that. A first run can't be left; a replay from Profile can.
+let INTRO = null;
 function beginTour(then, required = true) {
-  startTour({ stops: HOME_STOPS, cards: [setupCard(), sampleCard()], required, last: S.me.guest ? 'Start Practicing' : 'Done', onEnd: () => { keepSettings({ toured: true, coach: 1 }); then(); } });
+  INTRO = null;
+  startTour({ stops: [], cards: [setupCard()], required, last: 'Next', onEnd: skipped => {
+    if (skipped) return then();
+    INTRO = { required, then, stage: 'sample', pick: null, out: [], tried: null, solved: false, shown: {} };
+    location.hash = '#sample';
+  } });
   // A username they already have shows up once the server answers.
   if (!S.me.guest) api('GET', '/me/username').then(r => { const el = $('#tuser'); if (el && !el.value) el.value = r.username; }).catch(() => {});
 }
-// coach: 1 = explain the question screen, 2 = explain the answer, 0 = done. Only people who just had the tour get it.
-function coach() {
-  const step = S.meta.settings.coach;
-  if (!step || tourOff()) return;
+function endIntro() {
+  const { then } = INTRO; INTRO = null;
+  keepSettings({ toured: true });
+  then();
+}
+// Shows one part of the walkthrough over the page just drawn, once.
+function introTour(name, stops, last, after) {
   setTimeout(() => {
-    const P = S.practice;
-    if (!P || $('#tour') || !$('.choices') || (step === 2) !== !!P.revealed) return;
-    startTour({ stops: step === 1 ? QUESTION_STOPS : ANSWER_STOPS, menu: false, last: 'Got It', onEnd: () => keepSettings({ coach: step === 1 ? 2 : 0 }) });
+    const I = INTRO;
+    if (!I || I.shown[name] || $('#tour')) return;
+    I.shown[name] = true;
+    startTour({ stops, required: I.required, menu: name === 'site', last, onEnd: skipped => skipped ? endIntro() : after?.() });
   }, 0);
+}
+const SAMPLE = ['Correct', 'Incorrect', 'Incorrect', 'Incorrect'];
+// Looks and works like a practice question, but is made up: nothing is saved or scored.
+function viewSample() {
+  const I = INTRO;
+  if (!I) { history.replaceState(null, '', '#home'); return route(); }
+  document.body.classList.add('studying');
+  const choice = (text, i) => {
+    const k = 'ABCD'[i], kind = I.solved ? (i ? 'rest' : 'right') : k === I.tried ? 'wrong' : k === I.pick ? 'picked' : '', off = !I.solved && I.out.includes(k);
+    const label = I.solved && !i ? 'Correct' : kind === 'wrong' ? 'Your answer' : '';
+    return `<div class="opt1"><button class="choice ${kind}${off ? ' off' : ''}" data-k="${k}" ${I.solved ? 'disabled' : ''} aria-pressed="${k === I.pick}">${letter(i)}<span>${text}${label ? `<small>${label}</small>` : ''}</span>${kind === 'right' ? ICON.check : kind === 'wrong' ? ICON.cross : ''}</button>${I.solved ? '' : outBtn({ key: k, text }, off)}</div>`;
+  };
+  main.innerHTML = `
+  <section class="study sampleq ${S.hideNums ? 'shut' : ''}">
+    ${numsPanel(`<li class="${I.solved ? 'g ' : ''}c"><button aria-current="true" aria-label="Question 1" title="The question you are on">1</button></li>`, 'Questions in this set', '')}
+    <div class="q ${I.solved ? 'done' : ''}">
+      <div class="qhead"><button id="quit">Exit</button>${countBtn('Question 1 of 1')}<span class="qacts">${REPORT_BTN}<button class="flag" id="flag">${ICON.flag}Flag</button></span></div>
+      <div class="line" role="img" aria-label="Sample question"><i class="${I.solved ? 'g' : 'c'}"></i></div>
+      <p class="mix"><span>Sample question</span></p>
+      <h1 class="stem" tabindex="-1">Sample Question 1 (Selling): which choice is marked correct?</h1>
+      <div class="choices">${SAMPLE.map(choice).join('')}</div>
+      ${I.solved ? `
+      <div class="why" id="why" tabindex="-1"><p><b>Why it's right:</b> it is the choice marked correct. Real questions explain themselves here.</p></div>
+      <div class="act"><button class="btn primary" id="next">Next</button></div>` : `
+      <p role="alert">${I.tried ? 'Not that one. Try again.' : ''}</p>
+      <div class="act how"><p id="howsure"><span>How sure are you?</span></p><div class="sure3" role="group" aria-labelledby="howsure">${['Guess', 'Unsure', 'Sure'].map(l => `<button class="btn" data-sure="${l.toLowerCase()}">${l}</button>`).join('')}</div></div>`}
+    </div>
+  </section>`;
+  const redraw = focus => { viewSample(); if (focus) $(focus)?.focus({ preventScroll: true }); };
+  document.querySelectorAll('.choice').forEach(b => b.onclick = () => { I.pick = b.dataset.k; I.tried = null; I.out = I.out.filter(k => k !== I.pick); redraw(`.choice[data-k="${I.pick}"]`); });
+  document.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const k = b.dataset.out; I.out = I.out.includes(k) ? I.out.filter(x => x !== k) : [...I.out, k]; if (I.pick === k) I.pick = null; redraw(`[data-out="${k}"]`); });
+  document.querySelectorAll('[data-sure]').forEach(b => b.onclick = () => {
+    if (!I.pick) return toast('Pick a choice first.');
+    if (I.pick === 'A') I.solved = true; else { I.tried = I.pick; I.pick = null; }
+    redraw(I.solved ? '#next' : null);
+  });
+  for (const id of ['quit', 'flag', 'report']) { const b = $('#' + id); if (b) b.onclick = () => toast('This works on real questions. Answer the sample first.'); }
+  bindNums();
+  if (I.solved) { $('#next').onclick = () => { I.stage = 'site'; location.hash = '#home'; }; introTour('answer', ANSWER_STOPS, 'Got It'); }
+  else introTour('question', QUESTION_STOPS, 'Got It');
 }
 
 // Changes made on another device while this page is open.
@@ -432,7 +485,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { home: viewToday, daily: () => DAILY.view(), history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), people: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, 'mock-tests': () => TESTS.view(), questions: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), flashcards: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), profile: viewData, members: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { sample: viewSample, home: viewToday, daily: () => DAILY.view(), history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), people: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, 'mock-tests': () => TESTS.view(), questions: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), flashcards: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), profile: viewData, members: () => S.me.admin ? viewPeople(toast) : viewToday() };
 // Names the pages had before. Old bookmarks and shared links still open the right one.
 const RENAMED = { today: 'home', test: 'mock-tests', skills: 'flashcards', bank: 'questions', who: 'people', data: 'profile' };
 function route() {
@@ -452,11 +505,15 @@ function route() {
   const P = name === 'practice' && S.practice;
   setGoal(S.meta.settings); rerate();
   cheer(); // before the page draws, so opening Profile doesn't record one silently
+  // During a first run every page leads back to where they are in it. Signing in is always open.
+  if (INTRO?.required && name !== 'signin' && name !== (INTRO.stage === 'site' ? 'home' : 'sample')) { history.replaceState(null, '', INTRO.stage === 'site' ? '#home' : '#sample'); return route(); }
+  if (INTRO && !INTRO.required && name !== 'sample' && INTRO.stage === 'sample') INTRO = null;
   fn(); CHAPTER.send();
+  if (INTRO?.stage === 'site' && name === 'home') introTour('site', HOME_STOPS, S.me.guest ? 'Start Practicing' : 'Done', endIntro);
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { reports: ['profile', 'Profile', 'Reports'], daily: ['home', 'Home', 'Daily Question'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
+const CRUMBS = { sample: ['practice', 'Practice', 'Sample Question'], reports: ['profile', 'Profile', 'Reports'], daily: ['home', 'Home', 'Daily Question'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'profile' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = CRUMBS[name], el = $('#crumbs');
@@ -846,7 +903,6 @@ function viewPractice() {
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
   if ($('#report')) $('#report').onclick = () => openReport({ api, toast, qid: q.id, stem: q.stem });
-  coach();
   document.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { keepNote(q); const item = s.items[s.items.length - 1]; item.why = b.dataset.why; saveSession(s); viewPractice(); $(`[data-why="${item.why}"]`).focus({ preventScroll: true }); });
 }
 

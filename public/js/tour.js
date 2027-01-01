@@ -15,7 +15,7 @@ export const HOME_STOPS = [
   [[':has(> h2.two)', nav('daily')], 'Two streaks', 'One for studying, one for the daily question.'],
   [['#gear'], 'Profile and settings', 'Your profile, colors, hotkeys and backups. Send us feedback here, or replay this tour.'],
 ];
-// Shown on a new person's first practice question, then once more after their first answer. Missing things are left out.
+// Shown on the sample practice question, then once it is answered. Missing things are left out.
 export const QUESTION_STOPS = [
   [['.choices'], 'Pick an answer', 'Tap a choice. The button beside it crosses out one you have ruled out.'],
   [['.sure3'], 'Then say how sure you are', 'Guess, Unsure or Sure checks your answer. Shaky ones come back sooner.'],
@@ -27,31 +27,10 @@ export const QUESTION_STOPS = [
 ];
 export const ANSWER_STOPS = [
   [['#why'], 'Learn the why', 'Green is the right answer. The reason is here, and you can add your own note.'],
-  [['#next'], 'Keep going', 'Finish the set to see your results.'],
+  [['#next'], 'Keep going', 'Next shows you the rest of the site.'],
 ];
 
 const visible = where => where.map(s => document.querySelector(s)).find(e => e?.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
-
-// A question everyone answers before seeing the site. It is made up, so it counts toward nothing.
-const SAMPLE = ['Correct', 'Incorrect', 'Etc.', 'Etc.'];
-export function sampleCard() {
-  let solved = false;
-  return {
-    title: 'Sample Question 1 (Selling): which choice is marked correct?', text: 'Pick the right answer to go on.',
-    html: `<div class="sample">${SAMPLE.map((text, i) => `<button type="button" data-pick="${i}"><b>${'ABCD'[i]}</b> ${text}</button>`).join('')}</div>`,
-    wire(form, next, say) {
-      next.disabled = !solved;
-      for (const b of form.querySelectorAll('[data-pick]')) b.onclick = () => {
-        if (solved) return;
-        const right = b.dataset.pick === '0';
-        b.className = right ? 'right' : 'wrong';
-        say(right ? 'Correct. Green marks the right answer.' : 'Not that one. Try another.');
-        if (right) { solved = true; next.disabled = false; next.focus(); }
-      };
-    },
-    save: () => solved ? undefined : 'Pick the right answer to go on.',
-  };
-}
 
 // cards = [{ title, text, html, save(form), wire?(form, next, say) }] come first, with no spotlight; save resolves to an error to stay.
 // A required tour has no Skip, and neither Escape nor the Back button leaves it.
@@ -92,7 +71,7 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
     form.innerHTML = isForm ? stop.html : '';
     $('.next').disabled = false;
     $('p').removeAttribute('role');
-    $('small').textContent = `Step ${at + 1} of ${list.length}`;
+    $('small').textContent = list.length > 1 ? `Step ${at + 1} of ${list.length}` : '';
     $('h2').textContent = title;
     $('p').textContent = target?.id === 'menu' && where[0] !== '#gear' ? `${text} You'll find it in the menu.` : text;
     $('.next').textContent = at === list.length - 1 ? last : 'Next';
@@ -104,16 +83,16 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
   }
   const say = text => { $('p').textContent = text; $('p').setAttribute('role', 'alert'); place(); };
   let done = false;
-  function end() {
+  function end(skipped) {
     done = true;
     removeEventListener('resize', place);
     removeEventListener('hashchange', moved);
     if (!box.isConnected) return;
     box.close(); box.remove();
-    onEnd();
+    onEnd(skipped === true);
   }
   // The Back button leaves the tour, or is undone when the tour is required.
-  const moved = () => { if (location.hash === from) return; if (required) location.hash = from; else end(); };
+  const moved = () => { if (location.hash === from) return; if (required) location.hash = from; else end(true); };
   form.onsubmit = async e => {
     e.preventDefault();
     if (busy) return;
@@ -125,8 +104,8 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
     }
     if (++at < list.length) show(); else end();
   };
-  $('.tskip').onclick = end;
-  box.addEventListener('cancel', e => { e.preventDefault(); if (!required) end(); });
+  $('.tskip').onclick = () => end(true);
+  box.addEventListener('cancel', e => { e.preventDefault(); if (!required) end(true); });
   // Chrome closes a dialog on a second Escape whatever we say, so a required tour opens again.
   box.addEventListener('close', () => { if (required && !done && box.isConnected) box.showModal(); });
   box.addEventListener('keydown', e => { e.stopPropagation(); if (required && e.key === 'Escape') e.preventDefault(); }); // study hotkeys stay off behind the tour

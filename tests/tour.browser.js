@@ -1,4 +1,4 @@
-// Onboarding: a setup card, a tour of the site, then the first question and its answer explained. Once each.
+// Onboarding: a setup card, a sample question on the practice screen, then a tour of the site. Once.
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/tour.browser.js
 import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
@@ -16,34 +16,37 @@ const fits = p => p.evaluate(() => ['.tcard', '.next'].every(s => { const r = do
 // Goes through whatever tour is open and returns its titles.
 const walk = async (p, at, name) => {
   const titles = [];
+  await p.waitForSelector('#tour .tcard');
   while (await p.$('#tour')) {
     titles.push(await p.innerText('#tour h2'));
-    if (await p.$('#tour .sample')) await p.click('#tour [data-pick="0"]');
     assert.ok(await fits(p), `${at}: ${titles.at(-1)} off screen`);
     if (OUT) await p.screenshot({ path: `${OUT}/${name}-${at}-${titles.length}.png` });
     const end = ['Start Practicing', 'Got It', 'Done'].includes(await p.innerText('#tour .next'));
     await p.click('#tour .next');
-    if (end) break; // another tour may open straight after
+    if (end) break;
     assert.ok(titles.length < 20, 'the tour ends');
   }
   return titles;
 };
+const solve = async p => { await p.click('.sampleq .choice[data-k="A"]'); await p.click('.sampleq [data-sure="sure"]'); };
 
 for (const [w, h, scheme] of [[1280, 800, 'light'], [1280, 800, 'dark'], [390, 700, 'light'], [320, 568, 'dark']]) {
   const p = await person(w, h, scheme), at = `${w}-${scheme}`;
   assert.equal(await p.innerText('#tour h2'), 'Welcome to GetGlass', at);
   assert.equal(await p.$('#tuser'), null, `${at}: guests have no username`);
   await p.fill('#tname', 'Sam'); await p.selectOption('#tevent', 'Professional Selling');
-  const site = await walk(p, at, 'tour');
-  assert.equal(site.length, 13, at);
-  assert.match(site[1], /^Sample Question 1 \(Selling\)/, at);
-  await p.waitForSelector('#tour'); // the first question explains itself
+  await p.click('#tour .next'); await p.waitForSelector('.sampleq');
   const asking = await walk(p, at, 'question');
   assert.ok(asking.includes('Pick an answer') && asking.includes('Then say how sure you are') && asking.includes('Leave any time'), `${at}: ${asking}`);
-  await p.click('.choice'); await p.click('[data-sure="sure"]'); await p.waitForSelector('#tour');
+  assert.deepEqual(await p.$$eval('.sampleq .choice span:not(.letter)', l => l.map(e => e.textContent).filter(t => /rrect/.test(t))), ['Correct', 'Incorrect', 'Incorrect', 'Incorrect'], at);
+  await solve(p);
   assert.deepEqual(await walk(p, at, 'answer'), ['Learn the why', 'Keep going'], at);
-  await p.click('#next'); await p.waitForTimeout(300);
+  await p.click('#next');
+  const site = await walk(p, at, 'tour');
+  assert.equal(site.length, 11, at);
+  await p.waitForSelector('.choice'); await p.waitForTimeout(300);
   assert.equal(await p.$('#tour'), null, `${at}: shown twice`);
+  assert.equal(await p.$('.sampleq'), null, `${at}: still on the sample`);
   await p.goto(U + '#profile'); await p.reload(); await p.waitForSelector('#pevent');
   assert.equal(await p.inputValue('#pevent'), 'Professional Selling', at);
   assert.match(await p.innerText('main'), /Sam/, at);
@@ -54,22 +57,27 @@ for (const [w, h, scheme] of [[1280, 800, 'light'], [1280, 800, 'dark'], [390, 7
 }
 console.log('ok  setup, site tour and first question fit on screen, once, and can be replayed');
 
-// The first run can't be skipped: no Skip button, Escape and Back do nothing, and the question must be solved.
+// The first run can't be skipped: no Skip, Escape does nothing, other pages lead back, and the sample must be solved.
 {
-  const p = await person(1280, 800);
-  assert.equal(await p.isVisible('#tour .tskip'), false);
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-  assert.ok(await p.isVisible('#tour .tcard'), 'Escape left it');
-  await p.click('#tour .next');
-  assert.equal(await p.isDisabled('#tour .next'), true);
-  await p.click('#tour [data-pick="1"]'); assert.match(await p.innerText('#tour p'), /Try another/); assert.equal(await p.isDisabled('#tour .next'), true);
-  await p.keyboard.press('Enter'); await p.evaluate(() => { location.hash = '#progress'; }); await p.waitForTimeout(300); assert.notEqual(await p.evaluate(() => location.hash), '#progress');
-  assert.match(await p.innerText('#tour h2'), /Sample Question 1/);
-  await p.click('#tour [data-pick="0"]'); await p.click('#tour .next');
-  assert.equal(await p.innerText('#tour .tcard small'), 'Step 3 of 13');
+  const p = await person(1280, 800), stuck = async () => {
+    assert.equal(await p.isVisible('#tour .tskip'), false);
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+    assert.ok(await p.isVisible('#tour .tcard'), 'Escape left it');
+  };
+  await stuck(); await p.click('#tour .next');
+  await p.waitForSelector('.sampleq'); await stuck(); await walk(p, 'stuck', 'q');
+  await p.click('#sections a[href="#progress"]'); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => location.hash), '#sample');
+  await p.click('.sampleq .choice[data-k="B"]'); await p.click('.sampleq [data-sure="sure"]');
+  assert.match(await p.innerText('.sampleq [role=alert]'), /Try again/); assert.equal(await p.$('#next'), null);
+  await p.reload(); await p.waitForSelector('#tour #tname'); await p.click('#tour .next'); // a reload starts the first run over
+  await walk(p, 'stuck', 'q'); await solve(p); await walk(p, 'stuck', 'a'); await p.click('#next');
+  await p.waitForSelector('#tour'); await stuck(); await walk(p, 'stuck', 's');
+  await p.waitForSelector('.choice');
+  assert.equal(await p.evaluate(() => JSON.stringify(localStorage)).then(s => s.includes('Sample Question 1')), false);
   await p.context().close();
 }
-console.log('ok  first run: no skipping, and the sample question must be solved');
+console.log('ok  first run: nothing leaves it, and the sample question must be solved');
 
 // A new account also picks a username, and a taken one keeps the card open.
 for (const [who, user, taken] of [['first', 'onboard_one', false], ['second', 'onboard_one', true]]) {
@@ -86,7 +94,7 @@ for (const [who, user, taken] of [['first', 'onboard_one', false], ['second', 'o
   const name = user + '_' + (process.env.RUN ||= String(Date.now() % 100000));
   await p.fill('#tuser', name); await p.click('#tour .next');
   if (taken) { await p.waitForSelector('#tour [role=alert]'); assert.equal(await p.innerText('#tour h2'), 'Welcome to GetGlass'); }
-  else await p.waitForFunction(() => document.querySelector('#tour h2').textContent !== 'Welcome to GetGlass');
+  else await p.waitForSelector('.sampleq');
   await c.close();
 }
 console.log('ok  a new account picks a username, and a taken one is refused');
