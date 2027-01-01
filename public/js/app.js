@@ -27,7 +27,7 @@ import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
-import { startTour, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
+import { startTour, sampleCard, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
 import { EVENTS } from './events.js';
 import { openReport, REPORT_BTN, FEEDBACK, bindFeedback } from './report.js';
 import { makeDaily, dailyStreak, answeredToday } from './daily.js';
@@ -268,8 +268,8 @@ function setupCard() {
     },
   };
 }
-function beginTour(then) {
-  startTour({ stops: HOME_STOPS, setup: setupCard(), last: S.me.guest ? 'Start Practicing' : 'Done', onEnd: () => { keepSettings({ toured: true, coach: 1 }); then(); } });
+function beginTour(then, required = true) {
+  startTour({ stops: HOME_STOPS, cards: [setupCard(), sampleCard()], required, last: S.me.guest ? 'Start Practicing' : 'Done', onEnd: () => { keepSettings({ toured: true, coach: 1 }); then(); } });
   // A username they already have shows up once the server answers.
   if (!S.me.guest) api('GET', '/me/username').then(r => { const el = $('#tuser'); if (el && !el.value) el.value = r.username; }).catch(() => {});
 }
@@ -1472,7 +1472,7 @@ function viewData() {
   });
   bindKeys();
   bindFeedback({ api, toast });
-  $('#replay').onclick = () => { location.hash = '#home'; setTimeout(() => beginTour(() => main.focus({ preventScroll: true })), 50); };
+  $('#replay').onclick = () => { location.hash = '#home'; setTimeout(() => beginTour(() => main.focus({ preventScroll: true }), false), 50); };
   if ($('#signout')) $('#signout').onclick = signOut;
   if ($('#wipe')) $('#wipe').onclick = e => { if (confirmInline(e.target, 'Click again. This can\'t be undone')) forgetHere(); };
   PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });

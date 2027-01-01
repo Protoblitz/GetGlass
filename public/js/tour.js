@@ -1,5 +1,5 @@
 // Onboarding: the page dims and a card points at real things, one at a time, optionally after a short setup form.
-// A modal dialog, so the keyboard stays inside it and Escape skips.
+// A modal dialog, so the keyboard stays inside it. Escape skips, unless the tour is required.
 const nav = href => `#sections a[href="#${href}"]`;
 // Where a link isn't on screen (the phone's menu is closed), the card points at the menu button instead.
 export const HOME_STOPS = [
@@ -32,9 +32,31 @@ export const ANSWER_STOPS = [
 
 const visible = where => where.map(s => document.querySelector(s)).find(e => e?.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
 
-// setup = { title, text, html, save(form) } is a first card with no spotlight; save resolves to an error to stay on it.
-export function startTour({ stops, setup, menu = true, last = 'Done', onEnd }) {
-  const list = [...(setup ? [setup] : []), ...stops.filter(([where]) => menu || visible(where))];
+// A question everyone answers before seeing the site. It is made up, so it counts toward nothing.
+const SAMPLE = ['Correct', 'Incorrect', 'Etc.', 'Etc.'];
+export function sampleCard() {
+  let solved = false;
+  return {
+    title: 'Sample Question 1 (Selling): which choice is marked correct?', text: 'Pick the right answer to go on.',
+    html: `<div class="sample">${SAMPLE.map((text, i) => `<button type="button" data-pick="${i}"><b>${'ABCD'[i]}</b> ${text}</button>`).join('')}</div>`,
+    wire(form, next, say) {
+      next.disabled = !solved;
+      for (const b of form.querySelectorAll('[data-pick]')) b.onclick = () => {
+        if (solved) return;
+        const right = b.dataset.pick === '0';
+        b.className = right ? 'right' : 'wrong';
+        say(right ? 'Correct. Green marks the right answer.' : 'Not that one. Try another.');
+        if (right) { solved = true; next.disabled = false; next.focus(); }
+      };
+    },
+    save: () => solved ? undefined : 'Pick the right answer to go on.',
+  };
+}
+
+// cards = [{ title, text, html, save(form), wire?(form, next, say) }] come first, with no spotlight; save resolves to an error to stay.
+// A required tour has no Skip, and neither Escape nor the Back button leaves it.
+export function startTour({ stops, cards = [], required = false, menu = true, last = 'Done', onEnd }) {
+  const list = [...cards, ...stops.filter(([where]) => menu || visible(where))];
   if (!list.length) return;
   const box = document.createElement('dialog'), from = location.hash;
   box.id = 'tour';
@@ -68,23 +90,30 @@ export function startTour({ stops, setup, menu = true, last = 'Done', onEnd }) {
     const [where, title, text] = isForm ? [null, stop.title, stop.text] : stop;
     target = where && (visible(where) || document.querySelector('#menu'));
     form.innerHTML = isForm ? stop.html : '';
+    $('.next').disabled = false;
+    $('p').removeAttribute('role');
     $('small').textContent = `Step ${at + 1} of ${list.length}`;
     $('h2').textContent = title;
     $('p').textContent = target?.id === 'menu' && where[0] !== '#gear' ? `${text} You'll find it in the menu.` : text;
     $('.next').textContent = at === list.length - 1 ? last : 'Next';
     $('.tbar i').style.width = (at + 1) / list.length * 100 + '%';
     target?.scrollIntoView({ block: 'nearest' });
+    stop.wire?.(form, $('.next'), say);
     place();
-    (form.querySelector('input,select') || $('.next')).focus({ preventScroll: true });
+    (form.querySelector('input,select,button') || $('.next')).focus({ preventScroll: true });
   }
+  const say = text => { $('p').textContent = text; $('p').setAttribute('role', 'alert'); place(); };
+  let done = false;
   function end() {
+    done = true;
     removeEventListener('resize', place);
     removeEventListener('hashchange', moved);
     if (!box.isConnected) return;
     box.close(); box.remove();
     onEnd();
   }
-  const moved = () => { if (location.hash !== from) end(); }; // the Back button leaves the tour too
+  // The Back button leaves the tour, or is undone when the tour is required.
+  const moved = () => { if (location.hash === from) return; if (required) location.hash = from; else end(); };
   form.onsubmit = async e => {
     e.preventDefault();
     if (busy) return;
@@ -92,14 +121,16 @@ export function startTour({ stops, setup, menu = true, last = 'Done', onEnd }) {
       busy = true;
       const wrong = await list[at].save(form);
       busy = false;
-      if (wrong) { $('p').textContent = wrong; $('p').setAttribute('role', 'alert'); place(); return; }
-      $('p').removeAttribute('role');
+      if (wrong) { say(wrong); return; }
     }
     if (++at < list.length) show(); else end();
   };
   $('.tskip').onclick = end;
-  box.addEventListener('cancel', e => { e.preventDefault(); end(); });
-  box.addEventListener('keydown', e => e.stopPropagation()); // study hotkeys stay off behind the tour
+  box.addEventListener('cancel', e => { e.preventDefault(); if (!required) end(); });
+  // Chrome closes a dialog on a second Escape whatever we say, so a required tour opens again.
+  box.addEventListener('close', () => { if (required && !done && box.isConnected) box.showModal(); });
+  box.addEventListener('keydown', e => { e.stopPropagation(); if (required && e.key === 'Escape') e.preventDefault(); }); // study hotkeys stay off behind the tour
+  $('.tskip').hidden = required;
   addEventListener('resize', place);
   addEventListener('hashchange', moved);
   document.body.append(box);
