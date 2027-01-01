@@ -131,7 +131,7 @@ export function makePlan(app) {
   function view() {
     if (!dirty()) draft = null;
     const p = draft ? app.preview(draft) : app.note().p, next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
-    if (!app.questions().some(scorable)) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
+    if (!app.questions().some(scorable)) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#home">Back to Home</a></p></div></section>'; return; }
     const none = COMPETITION.noDate, over = none || p.daysLeft <= 0, t = none ? null : p.today;
     const line = none ? 'Add your competition date to plan your days.' : over ? `${COMPETITION.level} is here, so there is nothing left to plan. Pick your next level below.` : !c ? `${many(p.daysLeft, 'day')} to ${COMPETITION.level}. Pick how much you want to cover.`
       : next ? `Starts ${dayName(next.day)} with ${next.goal ? `${next.goal} questions` : 'a day off'}. Nothing is asked of you before then.`

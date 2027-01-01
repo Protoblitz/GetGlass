@@ -60,7 +60,7 @@ const mins = () => p.inputValue('[data-num=minutes]'), press = (f, v) => p.click
 assert.equal(await mins(), '60'); await shot('maker'); await press('n', 50); assert.equal(await mins(), '30'); await press('minutes', 'each'); assert.equal(await mins(), '50');
 await p.fill('[data-num=n]', '12'); assert.equal(await mins(), '12'); await press('minutes', '0'); await press('n', 25); assert.equal(await mins(), '0'); await press('minutes', 'pace'); assert.equal(await mins(), '15');
 await p.click('[data-way=practice]'); await p.waitForSelector('#mixer'); assert.equal(await p.getAttribute('.chip[data-v=adaptive]', 'aria-pressed'), 'true');
-await p.click('[data-way=test]'); await p.waitForSelector('#maker'); assert.equal(await p.getAttribute('.chip[data-f=mix][data-v=Association]', 'aria-pressed'), 'true'); console.log('ok  time limit follows the number of questions, and the modes hand over without changing the exam mix');
+await p.click('[data-way=mock-tests]'); await p.waitForSelector('#maker'); assert.equal(await p.getAttribute('.chip[data-f=mix][data-v=Association]', 'aria-pressed'), 'true'); console.log('ok  time limit follows the number of questions, and the modes hand over without changing the exam mix');
 await press('mix', 'any'); await press('n', 25); await p.click('#tstart'); await p.waitForSelector('.clock'); assert.match(await p.innerText('.clock'), /^1[45]:/);
 await p.waitForTimeout(300); const t1 = await shown(); await p.keyboard.press('b'); assert.equal(await p.getAttribute('.choice.picked', 'data-k'), t1[1][1]); await shot('test');
 await p.click('#next'); assert.equal(await focused(), 'stem');

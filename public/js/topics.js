@@ -41,7 +41,7 @@ export function makeTopics(app) {
       <p class="lead">${many(map.length, 'topic')} and the ${many(skills.length, 'skill')} inside, with the most to gain on the ${esc(exam())} exam first.</p>
       <ul class="keys">${['weak', 'close', 'strong', 'early', 'new'].map(s => `<li><i class="cell ${s}"></i>${SAY[s]} <b>${sum(s)}</b></li>`).join('')}</ul>
       ${first.length ? `<h2>Work on These First</h2><ul class="list first3">${first.map((t, i) => `<li><button data-first="${i}"><b>${esc(t.ia)}</b><span>${t.n ? `${score(t)} right` : 'Not tried yet'}, ${t.items} of 100 on the exam</span></button></li>`).join('')}</ul>` : ''}
-      <p class="row"><a class="btn small" href="#skills">Skill Flashcards</a><a class="btn small" href="#plan">Change Level</a></p>
+      <p class="row"><a class="btn small" href="#flashcards">Skill Flashcards</a><a class="btn small" href="#plan">Change Level</a></p>
       <h2 class="all">All Topics</h2>
       <input type="search" id="find" placeholder="Find a topic or skill" aria-label="Find a topic or skill" value="${esc(find)}">
       ${map.map((t, i) => `<section class="slip topic" data-t="${i}"><details class="fold" ${open.has(t.ia) ? 'open' : ''}><summary>${esc(t.ia)}<small>${t.items ? `${t.items} of 100 on the exam` : `Not on the ${esc(exam())} exam`}${t.n ? `, ${score(t)} right` : ''}</small><span class="cells" aria-hidden="true">${t.skills.filter(k => k.pi).map(k => `<i class="cell ${k.s}"></i>`).join('')}</span></summary>
