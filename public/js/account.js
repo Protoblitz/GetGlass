@@ -19,6 +19,31 @@ const loadGoogle = () => google ||= new Promise((res, rej) => {
 // Before signing in there are two pages: the homepage, and #signin behind its button. #try opens the samples as a guest.
 const logo = () => $('.brand .logo').outerHTML;
 
+// What DECA is, what the site does, and one question to answer right there. No account is asked for first.
+const DEMO = { q: 'A bakery gives a free cookie to anyone who buys a coffee this weekend. What kind of promotion is this?', right: 1, choices: ['Publicity', 'Sales promotion', 'Personal selling', 'Institutional advertising'], why: 'A short-term extra that gets people to buy now is sales promotion. Publicity is unpaid news coverage, and personal selling is a conversation between a seller and a customer.' };
+const FEATURES = [
+  ['Exam Practice', '3,202 Marketing cluster questions. Check an answer and see right away if it is right.'],
+  ['Mock Tests', 'Timed 100-question tests, with your results broken down by topic.'],
+  ['Roleplay', 'Plan, present and score yourself the way a judge would.'],
+  ['Your Plan', 'Enter your competition date and get a daily amount to study until then.'],
+];
+function homePage() {
+  main.innerHTML = `<div class="land">
+    <div class="top"><p class="mark">${logo()}GetGlass</p><a class="btn" href="#signin">Sign In</a></div>
+    <section class="hero"><h1>Your Next Trophy Starts Here</h1><p class="sub">Study for DECA competition: practice the cluster exam, rehearse roleplays and learn the performance indicators.</p>
+      <div class="go"><p class="try"><a class="btn primary" href="#try">Start Practicing</a></p></div><p class="fine">No account needed to try 20 sample questions.</p></section>
+    <section class="demo" aria-label="Try a question"><p class="muted small">Try One · Promotion</p><h2>${DEMO.q}</h2>
+      <div class="picks">${DEMO.choices.map((c, i) => `<button type="button" class="btn" data-demo="${i}"><b>${'ABCD'[i]}</b>${c}</button>`).join('')}</div><p class="why" role="status"></p></section>
+    <section><h2>What You Can Do</h2><div class="feats">${FEATURES.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div><p class="muted small">Sign in with Google, free, to use all of it and keep your progress.</p></section>
+    <section><h2>New to DECA?</h2><p>DECA is a student organization for marketing, finance, hospitality and management. At competition you usually take a multiple-choice exam and act out business roleplays in front of a judge. Do well at districts and you move on to state, then to the International Career Development Conference (ICDC).</p></section>
+    <footer class="fine">Not made or endorsed by DECA.</footer></div>`;
+  main.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => {
+    const right = +b.dataset.demo === DEMO.right;
+    main.querySelectorAll('[data-demo]').forEach((x, i) => { x.disabled = true; x.classList.toggle('right', i === DEMO.right); x.classList.toggle('wrong', x === b && !right); });
+    main.querySelector('.demo .why').innerHTML = `<b>${right ? 'Correct.' : 'Not quite.'}</b> ${DEMO.why} <a href="#try">Try 20 more</a>`;
+  });
+}
+
 // Resolves with {email, admin} once someone is in, or with GUEST.
 export function askSignIn() {
   return new Promise(res => {
@@ -31,7 +56,7 @@ export function askSignIn() {
       }
       document.body.classList.add('signed-out'); // no header: the page shows the logo itself
       document.body.classList.toggle('home', home);
-      if (home) main.innerHTML = `<section class="hero"><p class="mark">${logo()}GetGlass</p><h1>Your Next Trophy Starts Here</h1><p class="sub">DECA exam and roleplay practice, all in one place.</p><div class="go"><a class="btn primary" href="#signin">Start Studying</a><p class="try"><a class="btn" href="#try">Try Without an Account</a></p></div><p class="fine">Free with a Google account. Not made or endorsed by DECA.</p><div class="shelf">${logo().repeat(7)}</div></section>`;
+      if (home) homePage();
       else signInPage(me => { removeEventListener('hashchange', draw); document.body.classList.remove('signed-out'); history.replaceState(null, '', '#home'); res(me); });
     };
     addEventListener('hashchange', draw);

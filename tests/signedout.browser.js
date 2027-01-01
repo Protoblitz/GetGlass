@@ -18,8 +18,8 @@ for (const [w, h] of [[375, 812], [820, 1180], [1280, 800]]) for (const scheme o
   await c.route('https://accounts.google.com/gsi/client', r => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{id:{initialize(){},renderButton(el){el.innerHTML="<button style=\\"width:300px;height:40px\\">Sign in with Google</button>"}}}}' }));
   const check = async sels => { for (const s of sels) { const v = await seen(p, s); if (v.opacity < 1 || !v.inside || !v.onTop) bad.push(`${at}: ${s} ${JSON.stringify(v)}`); } };
   await p.goto(U); await p.waitForSelector('.hero h1', { state: 'attached' }); await p.waitForTimeout(300);
-  await check(['.hero h1', '.hero .btn']); if (OUT) await p.screenshot({ path: `${OUT}/home-${w}-${scheme}.png` });
-  await p.evaluate(() => document.querySelector('.hero .btn').click());
+  await check(['.hero h1', '.hero .btn', '.land .top a']); if (OUT) await p.screenshot({ path: `${OUT}/home-${w}-${scheme}.png` });
+  await p.evaluate(() => document.querySelector('.land .top a').click());
   await p.waitForSelector('#gbtn button', { state: 'attached' }); await p.waitForTimeout(300);
   assert.doesNotMatch(await p.innerText('.signin'), /3,?072/);
   assert.match(await p.innerText('.signin'), /an hour of inactivity/);
