@@ -51,10 +51,10 @@ export function makeCards(app) {
     const all = cards(), now = due(all), done = R; R = null;
     main.innerHTML = `
     <section class="band"><div class="wrap narrow">
-      <h1>Key terms</h1>
+      <h1>Key Terms</h1>
       ${done ? `<p class="lead">${done.knew} of ${done.list.length} known.${done.again ? ` The other ${done.again === 1 ? 'one comes' : `${done.again} come`} back today.` : ''}</p>` : `<p class="lead">${all.length ? `${many(all.length, 'term')} from questions you missed${now.length ? `, ${now.length} ready now` : ''}.` : 'Terms from questions you miss show up here.'}</p>`}
-      <p class="row">${now.length ? `<button class="btn primary" id="deal">${done ? 'Keep going' : 'Start'}</button>` : all.length ? '<button class="btn" id="deal">Go through them again</button>' : '<a class="btn primary" href="#practice">Practice</a>'}${done ? '<a class="btn" href="#progress">Done</a>' : ''}</p>
-      ${all.length ? `<details class="fold"><summary>All terms<small>${all.length}</small></summary><dl class="terms">${[...all].sort((a, b) => a.term.name.localeCompare(b.term.name)).map(c => `<dt>${html(names(c))}</dt><dd>${html(c.term.means)}</dd>`).join('')}</dl></details>` : ''}
+      <p class="row">${now.length ? `<button class="btn primary" id="deal">${done ? 'Keep Going' : 'Start'}</button>` : all.length ? '<button class="btn" id="deal">Go Through Them Again</button>' : '<a class="btn primary" href="#practice">Practice</a>'}${done ? '<a class="btn" href="#progress">Done</a>' : ''}</p>
+      ${all.length ? `<details class="fold"><summary>All Terms<small>${all.length}</small></summary><dl class="terms">${[...all].sort((a, b) => a.term.name.localeCompare(b.term.name)).map(c => `<dt>${html(names(c))}</dt><dd>${html(c.term.means)}</dd>`).join('')}</dl></details>` : ''}
     </div></section>`;
     if ($('#deal')) $('#deal').onclick = () => { R = { list: (now.length ? now : all).slice(0, MOST), i: 0, open: false, knew: 0, again: 0 }; card(); scrollTo(0, 0); };
   }
@@ -65,7 +65,7 @@ export function makeCards(app) {
       <div class="qhead"><button id="out">Exit</button><span>${R.i + 1} of ${R.list.length}</span></div>
       <div class="card"><h1 class="stem" tabindex="-1">${html(names(c))}</h1>
       ${R.open ? `<p class="means">${html(c.term.means)}</p><div class="from"><p class="muted small">From a question you missed</p><p>${html(c.q.stem)}</p><p class="key">Answer: ${html(text(c.q.answer) || '')}</p></div>` : '<p class="muted">Say what it means, then check.</p>'}</div>
-      <div class="act">${R.open ? '<button class="btn" id="no">Didn\'t know it</button><button class="btn primary" id="yes">Knew it</button>' : '<button class="btn primary" id="turn">Show meaning</button>'}</div>
+      <div class="act">${R.open ? '<button class="btn" id="no">Didn\'t Know It</button><button class="btn primary" id="yes">Knew It</button>' : '<button class="btn primary" id="turn">Show Meaning</button>'}</div>
     </div></section>`;
     $('#out').onclick = () => { R = null; view(); scrollTo(0, 0); };
     const next = knew => { save(c.term.name, knew); knew ? R.knew++ : R.again++; R.i++; R.open = false; view(); scrollTo(0, 0); (main.querySelector('.stem') || main).focus({ preventScroll: true }); };
@@ -73,6 +73,6 @@ export function makeCards(app) {
     else $('#turn').onclick = () => { R.open = true; card(); $('#yes').focus({ preventScroll: true }); };
   }
   // The row on Progress.
-  function link() { const all = cards(), n = due(all).length; return all.length ? `<li><a href="#cards"><b>Key terms</b><span>${n ? `${n} to go over` : 'All done for now'}</span></a></li>` : ''; }
+  function link() { const all = cards(), n = due(all).length; return all.length ? `<li><a href="#cards"><b>Key Terms</b><span>${n ? `${n} to go over` : 'All done for now'}</span></a></li>` : ''; }
   return { view, link };
 }

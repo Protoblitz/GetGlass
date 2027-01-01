@@ -38,7 +38,7 @@ export function makePlan(app) {
     }).join('')}</div>`;
   }
   // What goes in: any mix of exam groups, each at any mix of difficulties.
-  const LABEL = { District: 'District', Association: 'State (Association)', ICDC: 'ICDC', [DUPLICATES]: 'Duplicates', all: 'All questions' };
+  const LABEL = { District: 'District', Association: 'State (Association)', ICDC: 'ICDC', [DUPLICATES]: 'Duplicates', all: 'All Questions' };
   const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
   function contents() {
     const qs = app.questions().filter(scorable), repeats = repeated(qs), { exams, diff } = pickOf(plan()), count = new Map();
@@ -48,12 +48,12 @@ export function makePlan(app) {
     const levels = g => `<div class="chips" role="group" aria-label="${LABEL[g]} difficulty">${DIFFICULTIES.map(d => `<button type="button" class="chip" data-level="${d}" data-of="${g}" aria-pressed="${!!diff[g]?.includes(d)}">${DIFF[d]}</button>`).join('')}</div>`;
     const row = (g, on, n) => `<li class="${on ? 'on' : ''}"><label><input type="checkbox" data-group="${g}" ${on ? 'checked' : ''}><b>${LABEL[g]}</b><span class="muted">${num(n)}</span></label>${on ? levels(g) : ''}</li>`;
     const rated = qs.some(q => difficulty(q, app.ratings()));
-    return `<h2>What goes in</h2>
+    return `<h2>What Goes In</h2>
       <p class="muted small">Tick any mix. A question in any ticked group is in.${rated ? ' Under each, pick difficulties, or none for all of them. Difficulty is estimated.' : ''}</p>
       <ul class="incl ${rated ? '' : 'norate'}">${row('all', !exams.length, new Set(qs.map(q => q.familyId)).size)}${GROUPS.filter(g => count.get(g)).map(g => row(g, exams.includes(g), count.get(g).size)).join('')}</ul>
       <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} picked${!families ? '. Pick another difficulty or group' : TARGETS[on] < 1 ? `. ${NAMES[on]} covers <b>${num(Math.ceil(families * TARGETS[on]))}</b> of them` : ''}</p>
       <div class="chips" role="group" aria-label="Saved mixes">${presets().map((p, i) => `<button type="button" class="chip" data-preset="${i}">${esc(p.name)}</button><button type="button" class="link" data-forget="${i}" aria-label="Delete ${esc(p.name)}">×</button>`).join('')}</div>
-      <p class="row"><input type="text" id="mixname" maxlength="30" aria-label="Name for this mix" placeholder="Name this mix"><button type="button" class="btn small" id="keepmix">Save mix</button></p>`;
+      <p class="row"><input type="text" id="mixname" maxlength="30" aria-label="Name for this mix" placeholder="Name this mix"><button type="button" class="btn small" id="keepmix">Save Mix</button></p>`;
   }
   const presets = () => S.meta.settings.presets || [];
   const keepPresets = list => { S.meta.settings.presets = list; app.saveMeta(S.meta.settings); };
@@ -84,7 +84,7 @@ export function makePlan(app) {
 
   // The calendar on Progress, a month at a time from the month the plan began.
   let month = 0; // 0 is this month, -1 the one before
-  const STATES = { full: 'Finished', part: 'Partly done', missed: 'Missed', off: 'Day off' };
+  const STATES = { full: 'Finished', part: 'Partly done', missed: 'Missed', off: 'Day Off' };
   function calendar(p) {
     const keys = Object.keys(p.days).concat(Object.keys(p.log).filter(k => p.log[k].done)).sort(); 
     const now = new Date(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, today = iso(now); if (!keys.length) keys.push(today);
@@ -128,18 +128,18 @@ export function makePlan(app) {
       <p class="lead">${line}</p>
       ${app.goal.pick()}
       ${none ? '' : missedLine(p)}
-      ${!over && t?.left && !draft ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep going' : 'Start today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
+      ${!over && t?.left && !draft ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep Going' : 'Start Today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
       ${over ? '' : `${contents()}
-      <h2>How much of it</h2>
+      <h2>How Much of It</h2>
       ${p.total ? options(p, days) : ''}
-      <h2>Study days</h2>
-      <div class="chips" role="group" aria-label="Study days">${DAYS.map(([d, l]) => `<button type="button" class="chip" data-day="${d}" aria-pressed="${days.includes(d)}" ${c ? '' : 'disabled'}>${l}</button>`).join('')}</div>
+      <h2>Study Days</h2>
+      <div class="chips" role="group" aria-label="Study Days">${DAYS.map(([d, l]) => `<button type="button" class="chip" data-day="${d}" aria-pressed="${days.includes(d)}" ${c ? '' : 'disabled'}>${l}</button>`).join('')}</div>
       <p class="muted small">Weekend days carry twice as much as weekdays. Miss a day and its questions spread over the days you have left. A practice test counts toward the day too.</p>
-      ${c ? `<h2>Start day</h2><p class="row"><input type="date" id="from" aria-label="Start day" value="${beginsOn(plan())}" max="${iso(Date.now() + (p.daysLeft - 1) * 864e5)}">${beginsOn(plan()) > iso(Date.now()) ? '' : '<button class="btn small" id="tomorrow">Start over tomorrow</button>'}</p>
+      ${c ? `<h2>Start Day</h2><p class="row"><input type="date" id="from" aria-label="Start day" value="${beginsOn(plan())}" max="${iso(Date.now() + (p.daysLeft - 1) * 864e5)}">${beginsOn(plan()) > iso(Date.now()) ? '' : '<button class="btn small" id="tomorrow">Start Over Tomorrow</button>'}</p>
       <p class="muted small">Days before this ask for nothing and never count as missed.</p>` : ''}
       ${c ? `<h2>${next ? 'The first week' : 'The week ahead'}</h2>${week(p)}` : ''}`}
-      ${c && !over ? '<p class="stop"><button class="link" id="stopplan">Stop this plan</button></p>' : ''}
-      <div class="savebar${draft ? ' on' : ''}" role="status">${draft ? '<span><b>Not saved yet.</b> This is a preview.</span><button type="button" class="link" id="undoplan">Discard</button><button type="button" class="btn primary" id="saveplan">Save plan</button>' : S.meta.plan?.history?.some(x => x.target) ? '<span class="muted">✓ Your plan is saved.</span>' : ''}</div>
+      ${c && !over ? '<p class="stop"><button class="link" id="stopplan">Stop This Plan</button></p>' : ''}
+      <div class="savebar${draft ? ' on' : ''}" role="status">${draft ? '<span><b>Not Saved Yet.</b> This is a preview.</span><button type="button" class="link" id="undoplan">Discard</button><button type="button" class="btn primary" id="saveplan">Save Plan</button>' : S.meta.plan?.history?.some(x => x.target) ? '<span class="muted">✓ Your plan is saved.</span>' : ''}</div>
     </div></section>`;
     bind(days, p);
     app.extra?.(main);

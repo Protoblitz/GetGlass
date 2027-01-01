@@ -130,9 +130,9 @@ async function init() {
   await tx(async c => {
     await c.query('select pg_advisory_xact_lock(72419)');
     await c.query(SCHEMA);
-    // The site owner comes from the hosting settings.
-    const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-    if (email) await c.query(`insert into members (email, inbox, is_admin) values ($1, $2, true) on conflict (inbox) do update set is_admin = true, active = true`, [email, sameInbox(email)]);
+    // The site's owners come from the hosting settings: one address, or several with commas between them.
+    for (const email of (process.env.ADMIN_EMAIL || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean))
+      await c.query(`insert into members (email, inbox, is_admin) values ($1, $2, true) on conflict (inbox) do update set is_admin = true, active = true`, [email, sameInbox(email)]);
   });
 }
 

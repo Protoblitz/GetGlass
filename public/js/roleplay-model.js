@@ -5,10 +5,10 @@ export const RANKS = ['Novice', 'Developing', 'Proficient', 'Exemplary'];
 export const LEVELS = ['District', 'Association', 'ICDC'];
 const REST = [
   ['unique', 'Solution', 'Unique: a fresh idea, not the first one anyone would say', 8], ['practical', 'Solution', 'Practical: the business could really do it', 8], ['effective', 'Solution', 'Effective: it solves the problem in the scenario', 8],
-  ['thinking', 'Career competencies', 'Critical thinking', 6], ['communication', 'Career competencies', 'Communication', 6], ['decisions', 'Career competencies', 'Decision making', 6],
+  ['thinking', 'Career competencies', 'Critical Thinking', 6], ['communication', 'Career competencies', 'Communication', 6], ['decisions', 'Career competencies', 'Decision Making', 6],
   ['overall', 'Overall impression', 'Overall impression, and answers to the judge', 8],
 ].map(([key, group, name, max]) => ({ key, group, name, max }));
-export const rowsFor = sc => [...sc.skills.map((name, i) => ({ key: 'skill' + i, group: 'Performance indicators', name, max: 10 })), ...REST];
+export const rowsFor = sc => [...sc.skills.map((name, i) => ({ key: 'skill' + i, group: 'Performance Indicators', name, max: 10 })), ...REST];
 // What a level is worth in a row: the top of its band, and full marks only for Exemplary.
 export const pointsFor = (rank, max) => max === 10 ? [3, 6, 9, 10][rank] : max === 8 ? [2, 5, 7, 8][rank] : [1, 3, 5, 6][rank];
 export const rankOf = (points, max) => { for (let i = 0; i < 3; i++) if (points <= pointsFor(i, max)) return i; return 3; };

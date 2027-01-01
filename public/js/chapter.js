@@ -39,14 +39,14 @@ export function makeChapter(app) {
       const d = mark(await api('GET', '/chapter')); if (!here()) return;
       if (code && !d.role) { const c = code, look = await api('GET', '/chapter/look?j=' + c); if (here()) join(look, c); return; }
       if (code) { code = ''; toast("You're already in a chapter."); } draw(d);
-    } catch (e) { if (!here()) return; const was = code; if (e.status === 404) code = ''; page(`<h1>Chapter</h1><p class="note bad">${esc(e.status === 0 ? 'Chapters need internet.' : e.message)}</p><p><button class="btn" id="again">${was && e.status === 404 ? 'Continue' : 'Try again'}</button></p>`); $('#again').onclick = view; }
+    } catch (e) { if (!here()) return; const was = code; if (e.status === 404) code = ''; page(`<h1>Chapter</h1><p class="note bad">${esc(e.status === 0 ? 'Chapters need internet.' : e.message)}</p><p><button class="btn" id="again">${was && e.status === 404 ? 'Continue' : 'Try Again'}</button></p>`); $('#again').onclick = view; }
   }
   const name = (id, label, max, v = '') => `<label class="lbl">${label}<input type="text" id="${id}" maxlength="${max}" value="${esc(v)}"></label>`;
   const val = (id, say) => { const v = $('#' + id).value.replace(/\s+/g, ' ').trim(); if (!v) { toast(say, true); $('#' + id).focus(); } return v; };
   const SHARED = 'They see your name, how much you practice, your scores by topic, and how many exams and roleplays you finished. They never see your answers, notes or email.';
   function join(look, c) {
     page(`<h1>Join ${esc(look.name)}</h1><p class="lead">${esc(look.advisor)} runs this chapter and has to let you in.</p><p>${SHARED} You can leave at any time.</p>
-      ${name('mine', 'Your name, as your advisor knows it', 40, S.meta.settings.nick || '')}<p class="row"><button class="btn primary" id="ask">Ask to join</button><button class="btn" id="nope">Not now</button></p>`);
+      ${name('mine', 'Your name, as your advisor knows it', 40, S.meta.settings.nick || '')}<p class="row"><button class="btn primary" id="ask">Ask to Join</button><button class="btn" id="nope">Not Now</button></p>`);
     $('#ask').onclick = () => { const n = val('mine', 'Type your name first'); if (n) { code = ''; act('/chapter/join', { code: c, name: n }, 'Asked. Your advisor has to let you in.'); } };
     $('#nope').onclick = () => { code = ''; location.hash = '#today'; };
   }
@@ -54,15 +54,15 @@ export function makeChapter(app) {
   function none() {
     page(`<h1>Chapter</h1><p class="lead">See how your whole chapter is doing, and what to teach next.</p>
       <h2>Students</h2><p>Ask your advisor for the chapter's link and open it here.</p>
-      <h2>Advisors and officers</h2><p>Make a chapter, then share its link. You choose who gets in.</p>
-      ${name('cname', 'Chapter name', 60)}${name('aname', 'Your name, as students know you', 40, S.meta.settings.nick || '')}<p><button class="btn primary" id="make">Make a chapter</button></p>`);
+      <h2>Advisors and Officers</h2><p>Make a chapter, then share its link. You choose who gets in.</p>
+      ${name('cname', 'Chapter name', 60)}${name('aname', 'Your name, as students know you', 40, S.meta.settings.nick || '')}<p><button class="btn primary" id="make">Make a Chapter</button></p>`);
     $('#make').onclick = () => { const n = val('cname', 'Type a chapter name first'), a = n && val('aname', 'Type your name first'); if (n && a) act('/chapter', { name: n, advisor: a }); };
   }
   function member(d) {
-    page(`<h1>${esc(d.name)}</h1>${d.role === 'waiting' ? `<p class="lead">Waiting for ${esc(d.advisor)} to let you in.</p>` : `<p class="lead">Run by ${esc(d.advisor)}.</p><dl class="props"><div><dt>Members</dt><dd>${d.size}</dd></div><div><dt>This week</dt><dd>${d.week.toLocaleString()} questions answered together</dd></div></dl>`}
-      ${d.role === 'waiting' ? '' : `${d.task ? `<h2>Assignment</h2><p>${d.task.n} ${esc(d.task.ia)} questions by ${esc(d.task.due)}. You've done ${Math.min(done(d.task), d.task.n)}.</p><p><button class="btn small" id="dotask">Practice it</button></p>` : ''}
-      <h2>Leaderboard</h2>${boardList(d.board)}<label class="switch"><span><b>Show me on it</b><small>Members see your username and questions this week</small></span><input type="checkbox" role="switch" id="onboard" ${d.onBoard ? 'checked' : ''}></label>`}
-      <h2>What ${esc(d.advisor)} sees</h2><p>${SHARED} You're listed as <b>${esc(d.mine)}</b>.</p><p><button class="btn danger" id="leave">${d.role === 'waiting' ? 'Cancel' : 'Leave this chapter'}</button></p>`);
+    page(`<h1>${esc(d.name)}</h1>${d.role === 'waiting' ? `<p class="lead">Waiting for ${esc(d.advisor)} to let you in.</p>` : `<p class="lead">Run by ${esc(d.advisor)}.</p><dl class="props"><div><dt>Members</dt><dd>${d.size}</dd></div><div><dt>This Week</dt><dd>${d.week.toLocaleString()} questions answered together</dd></div></dl>`}
+      ${d.role === 'waiting' ? '' : `${d.task ? `<h2>Assignment</h2><p>${d.task.n} ${esc(d.task.ia)} questions by ${esc(d.task.due)}. You've done ${Math.min(done(d.task), d.task.n)}.</p><p><button class="btn small" id="dotask">Practice It</button></p>` : ''}
+      <h2>Leaderboard</h2>${boardList(d.board)}<label class="switch"><span><b>Show Me on It</b><small>Members see your username and questions this week</small></span><input type="checkbox" role="switch" id="onboard" ${d.onBoard ? 'checked' : ''}></label>`}
+      <h2>What ${esc(d.advisor)} Sees</h2><p>${SHARED} You're listed as <b>${esc(d.mine)}</b>.</p><p><button class="btn danger" id="leave">${d.role === 'waiting' ? 'Cancel' : 'Leave this chapter'}</button></p>`);
     if ($('#onboard')) $('#onboard').onchange = e => act('/chapter/board', { on: e.target.checked }, 'Saved.');
     if ($('#dotask')) $('#dotask').onclick = () => app.practice(d.task.ia);
     $('#leave').onclick = () => { if (d.role === 'waiting' || confirmInline($('#leave'), 'Click again to leave')) act('/chapter/leave', {}, d.role === 'waiting' ? 'Canceled.' : 'You left the chapter.'); };
@@ -72,19 +72,19 @@ export function makeChapter(app) {
     const by = { name: (a, b) => a.name.localeCompare(b.name), week: (a, b) => (b.stats?.week || 0) - (a.stats?.week || 0), score: (a, b) => (b.stats?.first ? b.stats.right / b.stats.first : -1) - (a.stats?.first ? a.stats.right / a.stats.first : -1), quiet: (a, b) => (a.stats?.last || 0) - (b.stats?.last || 0) };
     const worst = p => weakest([p], 5)[0];
     page(`<h1>${esc(d.name)}</h1>
-      ${d.waiting.length ? `<section class="ask3"><h2>${many(d.waiting.length, 'person').replace('persons', 'people')} waiting</h2><ul class="asks">${d.waiting.map(w => `<li class="two"><b>${esc(w.name)}</b><span><button class="btn small primary" data-in="${w.id}">Let in</button> <button class="btn small" data-out="${w.id}">No</button></span></li>`).join('')}</ul></section>` : ''}
-      <dl class="props"><div><dt>Members</dt><dd>${P.length}</dd></div><div><dt>Active this week</dt><dd>${active} of ${P.length}</dd></div><div><dt>Answered this week</dt><dd>${sum('week').toLocaleString()}</dd></div><div><dt>Right first try</dt><dd>${pct(sum('right'), sum('first'))}</dd></div></dl>
-      <p class="row"><button class="btn${P.length ? '' : ' primary'}" id="copy">Copy invite link</button></p>
+      ${d.waiting.length ? `<section class="ask3"><h2>${many(d.waiting.length, 'person').replace('persons', 'people')} Waiting</h2><ul class="asks">${d.waiting.map(w => `<li class="two"><b>${esc(w.name)}</b><span><button class="btn small primary" data-in="${w.id}">Let In</button> <button class="btn small" data-out="${w.id}">No</button></span></li>`).join('')}</ul></section>` : ''}
+      <dl class="props"><div><dt>Members</dt><dd>${P.length}</dd></div><div><dt>Active This Week</dt><dd>${active} of ${P.length}</dd></div><div><dt>Answered This Week</dt><dd>${sum('week').toLocaleString()}</dd></div><div><dt>Right First Try</dt><dd>${pct(sum('right'), sum('first'))}</dd></div></dl>
+      <p class="row"><button class="btn${P.length ? '' : ' primary'}" id="copy">Copy Invite Link</button></p>
       ${P.length ? '' : '<p class="muted">Send the link to your students. They ask to join, and you let them in here.</p>'}
-      ${weak.length ? `<h2>Teach these next</h2><p class="muted">Right on the first try, across the chapter</p><ul class="tp">${weak.map(t => `<li><div><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.right / t.n * 100}%"></i></i><span>${pct(t.right, t.n)}</span></div></li>`).join('')}</ul>` : ''}
-      ${P.length ? `<div class="row between"><h2>Members</h2><label class="lbl inline"><span class="vh">Sort by</span><select id="csort">${[['name', 'By name'], ['week', 'Most active this week'], ['score', 'Highest score'], ['quiet', 'Longest away']].map(([k, l]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      ${weak.length ? `<h2>Teach These Next</h2><p class="muted">Right on the first try, across the chapter</p><ul class="tp">${weak.map(t => `<li><div><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.right / t.n * 100}%"></i></i><span>${pct(t.right, t.n)}</span></div></li>`).join('')}</ul>` : ''}
+      ${P.length ? `<div class="row between"><h2>Members</h2><label class="lbl inline"><span class="vh">Sort by</span><select id="csort">${[['name', 'By Name'], ['week', 'Most Active This Week'], ['score', 'Highest score'], ['quiet', 'Longest away']].map(([k, l]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <ul class="crew">${[...P].sort(by[sort]).map(p => { const s = p.stats, w = worst(p); return `<li><details data-p="${p.id}" ${open === p.id ? 'open' : ''}><summary><b>${esc(p.name)}</b><span>${s ? `${s.week} this week` : 'Nothing yet'}</span><span>${s ? pct(s.right, s.first) : ''}</span></summary>
-        ${s ? `<dl class="props"><div><dt>Level</dt><dd>${esc(s.level)}</dd></div><div><dt>Last practiced</dt><dd>${ago(s.last)}</dd></div><div><dt>Answered</dt><dd>${s.answered.toLocaleString()}</dd></div><div><dt>Exams</dt><dd>${s.exams}${s.best == null ? '' : `, best ${s.best}%`}</dd></div><div><dt>Roleplays</dt><dd>${s.roleplays}</dd></div>${w ? `<div><dt>Weakest topic</dt><dd>${esc(w.ia)}, ${pct(w.right, w.n)}</dd></div>` : ''}</dl>` : '<p class="muted">Their numbers show up the next time they practice.</p>'}<p><button class="btn small danger" data-out="${p.id}">Remove from chapter</button></p></details></li>`; }).join('')}</ul>` : ''}
+        ${s ? `<dl class="props"><div><dt>Level</dt><dd>${esc(s.level)}</dd></div><div><dt>Last Practiced</dt><dd>${ago(s.last)}</dd></div><div><dt>Answered</dt><dd>${s.answered.toLocaleString()}</dd></div><div><dt>Exams</dt><dd>${s.exams}${s.best == null ? '' : `, best ${s.best}%`}</dd></div><div><dt>Roleplays</dt><dd>${s.roleplays}</dd></div>${w ? `<div><dt>Weakest Topic</dt><dd>${esc(w.ia)}, ${pct(w.right, w.n)}</dd></div>` : ''}</dl>` : '<p class="muted">Their numbers show up the next time they practice.</p>'}<p><button class="btn small danger" data-out="${p.id}">Remove From Chapter</button></p></details></li>`; }).join('')}</ul>` : ''}
       <h2>Assignment</h2>
       <div class="assign"><label class="lbl">Questions <input type="number" id="tn" min="1" max="500" value="${d.task?.n || 50}"></label><label class="lbl">Topic <select id="tia">${app.topics().map(t => `<option ${d.task?.ia === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label><label class="lbl">Due <input type="date" id="tdue" value="${d.task?.due || ''}"></label></div>
       <p class="row"><button class="btn small" id="settask">Assign</button>${d.task ? '<button class="link" id="cleartask">Clear</button>' : ''}</p>
       <h2>Leaderboard</h2>${boardList(d.board)}
-      <details class="fold"><summary>Chapter settings</summary><p>If the link gets around, make a new one. The old one stops working, and members stay.</p><p class="row"><button class="btn small" id="newlink">New link</button><button class="btn small danger" id="gone">Delete chapter</button></p></details>`, true);
+      <details class="fold"><summary>Chapter Settings</summary><p>If the link gets around, make a new one. The old one stops working, and members stay.</p><p class="row"><button class="btn small" id="newlink">New Link</button><button class="btn small danger" id="gone">Delete Chapter</button></p></details>`, true);
     main.querySelectorAll('[data-p]').forEach(x => x.ontoggle = () => { if (x.open) open = +x.dataset.p; else if (open === +x.dataset.p) open = null; });
     main.querySelectorAll('[data-in]').forEach(b => b.onclick = () => act('/chapter/allow', { id: b.dataset.in }));
     main.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { if (confirmInline(b, 'Click again')) act('/chapter/remove', { id: b.dataset.out }); });

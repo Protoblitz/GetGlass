@@ -5,12 +5,10 @@ import { streak } from './streak.js';
 import { award, gallery } from './awards.js';
 import { flame, tier, bestStreak, activity } from './flair.js';
 import { ics, offer } from './reminder.js';
+import { EVENTS } from './events.js';
 
-export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
-export const GLASS = [['', 'Match accent'], ['gold', 'Gold'], ['green', 'Green'], ['purple', 'Purple'], ['pink', 'Pink']];
 export const ACCENTS = [['red', 'Red'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['green', 'Green'], ['', 'Blue'], ['indigo', 'Indigo'], ['purple', 'Violet'], ['pink', 'Pink'], ['teal', 'Teal'], ['cyan', 'Cyan'], ['brown', 'Brown'], ['gray', 'Graphite']];
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
-const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
 const GRADES = ['', '9', '10', '11', '12', 'College'];
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
@@ -23,21 +21,25 @@ async function shrink(file) {
 
 // How the app looks for this person. Kept in the browser too, so the next visit doesn't flash the default look.
 export function applyLook(s = {}) {
-  const root = document.documentElement, look = { accent: s.accent || '', text: s.text || '', calm: s.calm ? '1' : '', glass: s.glass || '', font: s.readable ? 'readable' : '', contrast: s.contrast ? 'high' : '', focus: s.focus ? '1' : '' };
+  // The empty ones clear looks that can no longer be chosen.
+  const root = document.documentElement, look = { accent: s.accent || '', text: s.text || '', calm: '', glass: '', font: '', contrast: '', focus: '' };
   for (const [k, v] of Object.entries(look)) if (v) root.dataset[k] = v; else delete root.dataset[k];
   localStorage.setItem('study-look', JSON.stringify(look));
 }
-export const startPage = s => STARTS.some(([v]) => v && v === s?.start) ? s.start : 'today';
-const initial = (s, email) => (s.nick || email || '?').trim().charAt(0).toUpperCase();
-export const face = (s, email) => FACES.includes(s.face) && s.face ? s.face : initial(s, email);
-
+// Without a photo, the picture is the site's glass.
+export const LOGO_PICTURE = '<svg viewBox="0 0 32 32"><path d="M2.800 3.800 16 8 29.200 3.800 25.200 16.600 16 20.200 6.800 16.600z" stroke-width="1.600" stroke-linejoin="round"/><path d="M12 18h8v8h-8z"/><rect x="6" y="25" width="20" height="5" rx="1.600"/></svg>';
 export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api, strengths, awards }) {
   const set = () => S.meta.settings;
   let mine = null; // { email, username }: the server keeps usernames, so no two are alike
   const username = () => mine?.email === S.me.email ? mine.username : '';
-  const picture = cls => PHOTO.test(set().photo || '') ? `<img class="avatar ${cls}" src="${set().photo}" alt="">` : `<span class="avatar ${cls}" aria-hidden="true">${esc(face(set(), S.me.email))}</span>`;
+  const picture = cls => PHOTO.test(set().photo || '') ? `<img class="avatar ${cls}" src="${set().photo}" alt="">` : `<span class="avatar ${cls}" aria-hidden="true">${LOGO_PICTURE}</span>`;
   const field = (id, label, value, more = '') => `<label class="lbl">${label} <input type="text" id="${id}" value="${esc(value)}" ${more}></label>`;
   const seg = (key, options, label, now = set()[key] || '') => `<div class="seg" role="group" aria-label="${label}">${options.map(([v, l]) => `<button type="button" class="btn" data-pref="${key}" data-v="${v}" aria-pressed="${String(now) === String(v)}">${l}</button>`).join('')}</div>`;
+  // Something typed before this was a list stays, until another is picked.
+  const eventPicker = () => {
+    const now = set().event || '', known = EVENTS.some(([, list]) => list.includes(now)), option = e => `<option ${e === now ? 'selected' : ''}>${esc(e)}</option>`;
+    return `<label class="lbl">DECA Event <select id="pevent"><option value="">Not Set</option>${now && !known ? option(now) : ''}${EVENTS.map(([group, list]) => `<optgroup label="${group}">${list.map(option).join('')}</optgroup>`).join('')}</select></label>`;
+  };
   const onOff = (key, label, hint, on) => `<label class="switch"><span><b>${label}</b><small>${hint}</small></span><input type="checkbox" role="switch" data-switch="${key}" ${on ? 'checked' : ''}></label>`;
 
   function stats() {
@@ -59,21 +61,21 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
         ${t.next ? `<div class="meter" role="progressbar" aria-label="Toward ${t.next.name}" aria-valuemin="0" aria-valuemax="${t.next.days}" aria-valuenow="${now}"><i style="width:${now / t.next.days * 100}%"></i></div><p class="muted small">${t.next.days - now} more for ${t.next.name}</p>` : '<p class="muted small">The top flame. Keep it lit.</p>'}</div></div>
       ${gallery(stats, got)}
       ${chart(10)}
-      ${top.length ? `<h2>Strongest topics</h2><ul class="tp">${top.map(r => `<li><div><b>${esc(r.ia)}</b><i class="bar"><i style="width:${r.k / r.n * 100}%"></i></i><span>${r.k} of ${r.n}</span></div></li>`).join('')}</ul>` : ''}`;
+      ${top.length ? `<h2>Strongest Topics</h2><ul class="tp">${top.map(r => `<li><div><b>${esc(r.ia)}</b><i class="bar"><i style="width:${r.k / r.n * 100}%"></i></i><span>${r.k} of ${r.n}</span></div></li>`).join('')}</ul>` : ''}`;
   }
   // The settings about studying sit on the Plan page.
   const studyHTML = () => `<section class="band" id="study"><div class="wrap narrow">
-      <h2>Study settings</h2>
-      ${onOff('freeze', 'Streak freeze', 'One missed day a week keeps your streak', !!set().freeze)}
-      ${onOff('later', 'Explanations at the end', 'Practice moves straight to the next question', !!set().later)}
-      <p class="lbl">Questions in a new set</p>${seg('setLen', [['', 'Last used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
-      <label class="lbl">Daily reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
-      <p class="row"><button type="button" class="btn small" id="ics">Add to my calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
+      <h2>Study Settings</h2>
+      ${onOff('freeze', 'Streak Freeze', 'One missed day a week keeps your streak', !!set().freeze)}
+      ${onOff('later', 'Explanations at the End', 'Practice moves straight to the next question', !!set().later)}
+      <p class="lbl">Questions in a New Set</p>${seg('setLen', [['', 'Last Used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
+      <label class="lbl">Daily Reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
+      <p class="row"><button type="button" class="btn small" id="ics">Add to My Calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
       <p class="muted small">Opens in your calendar app, which does the reminding.</p>
     </div></section>`;
   const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
   const prefs = (root, again) => {
-    document.querySelectorAll(`${root} [data-pref]`).forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); if (pref === 'accent') save('accents', [...new Set([...(set().accents || []), set().accent || '', v])]); save(pref, pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
+    document.querySelectorAll(`${root} [data-pref]`).forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'accent') save('accents', [...new Set([...(set().accents || []), set().accent || '', v])]); save(pref, pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
     document.querySelectorAll(`${root} [data-switch]`).forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
   };
   function bindStudy(again) {
@@ -87,7 +89,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     const days = activity(sessions(), goalN, 53), weeks = Math.ceil(days.length / 7), month = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short' });
     // A month is named over the first week that starts in it, unless the next name would run into it.
     const marks = days.filter((d, i) => i % 7 === 0).map((d, i) => ({ i, name: month(d.day) })).filter((m, i, all) => !i || m.name !== all[i - 1].name).filter((m, i, all) => !all[i + 1] || all[i + 1].i - m.i > 2);
-    return `<h2>Study days <span class="muted small">${days.reduce((t, d) => t + d.n, 0).toLocaleString()} answers in the last year</span></h2>
+    return `<h2>Study Days <span class="muted small">${days.reduce((t, d) => t + d.n, 0).toLocaleString()} answers in the last year</span></h2>
       <div class="graph"><div class="gscroll" tabindex="0" role="img" aria-label="Answers each day for the last year, darker or brighter for more"><div class="gbody">
         <div class="months" style="grid-template-columns:repeat(${weeks},11px)">${marks.map(m => `<span style="grid-column:${m.i + 1}">${m.name}</span>`).join('')}</div>
         <div class="dows" aria-hidden="true"><span style="grid-row:2">Mon</span><span style="grid-row:4">Wed</span><span style="grid-row:6">Fri</span></div>
@@ -107,50 +109,38 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     </div>
     <ul class="stats">${stats().map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>
     ${showcase()}
-    <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['look', 'Appearance'], ['account', 'Account and data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
+    <div class="chips jump" role="group" aria-label="Jump to">${[['about', 'Profile'], ['look', 'Appearance'], ['account', 'Account and Data']].map(([k, l]) => `<button type="button" class="chip" data-jump="${k}">${l}</button>`).join('')}</div>
     <div class="panel" id="sec-about">
       <h2>Profile</h2>
       ${field('pname', 'Name', set().nick || '', 'maxlength="40" autocomplete="name"')}
       <p class="muted small">Filled in for you when you challenge a friend or join a chapter.</p>
-      ${field('puser', 'Username', username(), 'maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers or _"')}
+      ${field('puser', 'Username', username(), 'maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers, . or _"')}
       <p class="muted small" id="puser-say" role="status">Nobody else can have the same one.</p>
       <label class="lbl">Email <input type="email" value="${esc(S.me.email)}" readonly></label>
       <p class="muted small">Comes from the Google account you sign in with.</p>
-      <p class="lbl">Profile picture</p>
-      <div class="row">${picture('')}<button type="button" class="btn small" id="pphoto">Upload a photo</button>${set().photo ? '<button type="button" class="link" id="nophoto">Remove photo</button>' : ''}</div>
-      <p class="muted small">Or pick one of these.</p>
-      ${seg('face', FACES.map(f => [f, f || initial(set(), S.me.email)]), 'Picture', set().photo ? null : set().face || '')}
-      <label class="lbl">About you <textarea id="pbio" maxlength="160" rows="2">${esc(set().bio || '')}</textarea></label>
-      ${field('pevent', 'DECA event', set().event || '', 'maxlength="60" placeholder="For example, Marketing Communications"')}
-      ${field('pschool', 'School or chapter', set().school || '', 'maxlength="60" autocomplete="organization"')}
+      <p class="lbl">Profile Picture</p>
+      <div class="row">${picture('')}<button type="button" class="btn small" id="pphoto">Upload a Photo</button>${set().photo ? '<button type="button" class="link" id="nophoto">Remove Photo</button>' : ''}</div>
+      <label class="lbl">About You <textarea id="pbio" maxlength="160" rows="2">${esc(set().bio || '')}</textarea></label>
+      ${eventPicker()}
+      ${field('pschool', 'School or Chapter', set().school || '', 'maxlength="60" autocomplete="organization"')}
       <p class="lbl">Grade</p>
-      ${seg('grade', GRADES.map(g => [g, g || 'Not set']), 'Grade')}
+      ${seg('grade', GRADES.map(g => [g, g || 'Not Set']), 'Grade')}
       <p class="muted small">Your event doesn't change which questions you get.</p>
     </div>
     <div class="panel" id="sec-look">
       <h2>Appearance</h2>
-      <p class="lbl">Light or dark</p>
-      <div class="seg" role="group" aria-label="Light or dark">${[['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
-      <p class="lbl">Accent color</p>
+      <p class="lbl">Light or Dark</p>
+      <div class="seg" role="group" aria-label="Light or dark">${[['', 'Match My Device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button type="button" class="btn" data-theme-set="${v}" aria-pressed="${(localStorage.getItem('study-theme') || '') === v}">${l}</button>`).join('')}</div>
+      <p class="lbl">Accent Color</p>
       <div class="seg swatches" role="group" aria-label="Accent color">${ACCENTS.map(([v, l]) => `<button type="button" class="btn" data-pref="accent" data-v="${v}" aria-pressed="${(set().accent || '') === v}"><i class="dot ${v || 'blue'}"></i>${l}</button>`).join('')}</div>
-      <p class="lbl">Text size</p>${seg('text', SIZES, 'Text size')}
-      <p class="lbl">Open GetGlass on</p>${seg('start', STARTS, 'Start page')}
-      ${onOff('graphs', 'Graphs on Home', 'Your pace, weak topics and scores', set().graphs !== false)}
-      ${onOff('showStreak', 'Streak on Home', 'Days in a row with 10 or more answers', set().showStreak !== false)}
-      ${onOff('calm', 'Reduce motion', 'Turns off transitions and animations', !!set().calm)}
-      ${onOff('focus', 'Focus mode', 'Only the question while you study', !!set().focus)}
-      ${onOff('readable', 'Readable font', 'A wider, more spaced typeface', !!set().readable)}
-      ${onOff('contrast', 'Higher contrast', 'Darker text and stronger lines', !!set().contrast)}
-      <p class="lbl">Glass color</p>${seg('glass', GLASS, 'Glass color')}
-      <p class="lbl">The glass fills with</p>${seg('glassOf', [['', 'Questions learned'], ['today', "Today's goal"]], 'What fills the glass')}
-      <p><a class="btn small" href="#today">Arrange your Home</a></p>
+      <p class="lbl">Text Size</p>${seg('text', SIZES, 'Text size')}
     </div>`;
 
   // `again` redraws the page, keeping the place and the focus.
   function bind(again) {
     const clean = e => e.target.value = e.target.value.replace(/\s+/g, ' ').trim();
     $('#pname').onchange = e => { save('nick', clean(e)); again('#pname'); };
-    $('#pevent').onchange = e => { save('event', clean(e)); again('#pevent'); };
+    $('#pevent').onchange = e => { save('event', e.target.value); again('#pevent'); };
     $('#pschool').onchange = e => { save('school', clean(e)); again('#pschool'); };
     $('#pbio').onchange = e => { save('bio', clean(e)); again('#pbio'); };
     $('#puser').onchange = async e => {

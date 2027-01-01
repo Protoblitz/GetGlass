@@ -43,10 +43,10 @@ export function makeSkills(app) {
     main.innerHTML = `
     <section class="band"><div class="wrap narrow">${tabs('skills')}
       <p class="lead">${done ? `Round done: ${many(done.n, 'card')}.` : `${all.length} skills DECA tests, with the ones on the most past exams first.`}</p>
-      ${all.length ? `<dl class="props"><div><dt>To review</dt><dd>${due.length}</dd></div><div><dt>New</dt><dd>${fresh.length}</dd></div><div><dt>Known well</dt><dd>${known}</dd></div></dl>
-      <p class="row"><button class="btn primary" id="deal" ${list.length ? '' : 'disabled'}>${list.length ? done ? 'Keep going' : 'Start' : 'All done for today'}</button></p>
-      <h2>Most tested for ${COMPETITION.level}</h2>
-      <ol class="most">${all.slice(0, shown).map(c => `<li><b>${esc(c.name)}</b><span>${esc(c.ia || '')}. On ${seen(c, n)}</span></li>`).join('')}</ol>${all.length > shown ? '<p><button class="link" id="more">Show more</button></p>' : ''}` : ''}
+      ${all.length ? `<dl class="props"><div><dt>To Review</dt><dd>${due.length}</dd></div><div><dt>New</dt><dd>${fresh.length}</dd></div><div><dt>Known Well</dt><dd>${known}</dd></div></dl>
+      <p class="row"><button class="btn primary" id="deal" ${list.length ? '' : 'disabled'}>${list.length ? done ? 'Keep Going' : 'Start' : 'All done for today'}</button></p>
+      <h2>Most Tested for ${COMPETITION.level}</h2>
+      <ol class="most">${all.slice(0, shown).map(c => `<li><b>${esc(c.name)}</b><span>${esc(c.ia || '')}. On ${seen(c, n)}</span></li>`).join('')}</ol>${all.length > shown ? '<p><button class="link" id="more">Show More</button></p>' : ''}` : ''}
     </div></section>`;
     if ($('#deal')) $('#deal').onclick = () => { R = { list, i: 0, open: false, n: 0 }; card(); scrollTo(0, 0); };
     if ($('#more')) $('#more').onclick = () => { shown += 50; const y = scrollY; view(); scrollTo(0, y); };
@@ -58,7 +58,7 @@ export function makeSkills(app) {
       <div class="qhead"><button id="out">Exit</button><span>${R.i + 1} of ${R.list.length}</span></div>
       <div class="card"><p class="muted small">${esc(c.ia || '')}. On ${seen(c, n)}</p><h1 class="stem" tabindex="-1">${esc(c.name)}</h1>
       ${R.open ? `<div class="from"><p class="muted small">How exams have asked about it</p>${c.qs.slice(0, 2).map(q => `<div class="ask"><p>${esc(q.stem)}</p><p class="key">${esc(q.choices.find(x => x.key === q.answer)?.text || '')}</p>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</div>`).join('')}</div>` : '<p class="muted">Explain it out loud, as if a judge asked. Then check.</p>'}</div>
-      ${R.open ? `<div class="grades">${GRADES.map(([k, l]) => `<button class="btn${k === 'good' ? ' primary' : ''}" data-g="${k}">${l}<small>${say(k)}</small></button>`).join('')}</div>` : '<div class="act"><button class="btn primary" id="turn">Show answer</button></div>'}
+      ${R.open ? `<div class="grades">${GRADES.map(([k, l]) => `<button class="btn${k === 'good' ? ' primary' : ''}" data-g="${k}">${l}<small>${say(k)}</small></button>`).join('')}</div>` : '<div class="act"><button class="btn primary" id="turn">Show Answer</button></div>'}
     </div></section>`;
     $('#out').onclick = () => { R = null; view(); scrollTo(0, 0); };
     if ($('#turn')) $('#turn').onclick = () => { R.open = true; card(); $('[data-g="good"]').focus({ preventScroll: true }); };
@@ -67,6 +67,6 @@ export function makeSkills(app) {
       R.i++; R.open = false; view(); scrollTo(0, 0); (main.querySelector('.stem') || main).focus({ preventScroll: true });
     });
   }
-  function link() { const l = roundOf(deck(), saved()); return deck().length ? `<li><a href="#skills"><b>Skill flashcards</b><span>${l.due.length ? `${l.due.length} to review` : `${l.fresh.length} new`}</span></a></li>` : ''; }
+  function link() { const l = roundOf(deck(), saved()); return deck().length ? `<li><a href="#skills"><b>Skill Flashcards</b><span>${l.due.length ? `${l.due.length} to review` : `${l.fresh.length} new`}</span></a></li>` : ''; }
   return { view, link };
 }

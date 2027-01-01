@@ -22,7 +22,7 @@ await p.evaluate(async email => {
   }
   const T = ['Pricing', 'Promotion', 'Selling'], ago = Date.now() - 4 * 864e5;
   const puts = Array.from({ length: 60 }, (_, i) => ['questions', { id: 'q' + i, fp: 'f' + i, familyId: 'q' + i, stem: `Made-up question number ${i}: which of these choices is the right one?`, choices: ['A', 'B', 'C', 'D'].map(k => ({ key: k, text: `Option ${k.toLowerCase()} of ${i}` })), answer: 'A', answerStatus: 'source', occurrences: [], ia: T[i % 3] }]);
-  puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: ago, endedAt: ago + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'B', correct: false, confidence: 'unsure', ms: 9, at: ago + i })) }], ['meta', { id: 'settings', hotkeys: true }]);
+  puts.push(['sessions', { id: 's_old', mode: 'mixed', n: 12, queue: Array.from({ length: 12 }, (_, i) => 'q' + i), idx: 12, startedAt: ago, endedAt: ago + 99, items: Array.from({ length: 12 }, (_, i) => ({ qid: 'q' + i, familyId: 'q' + i, choice: 'B', correct: false, confidence: 'unsure', ms: 9, at: ago + i })) }], ['meta', { id: 'settings', keys: { b: 'b', c: 'c' } }]);
   await fetch('/api/docs', { method: 'POST', headers: { 'X-Study-Account': encodeURIComponent(email), 'Content-Type': 'application/json' }, body: JSON.stringify({ puts, dels: [] }) });
   localStorage.setItem('study-set', JSON.stringify({ mode: 'mixed', n: 20 })); localStorage.setItem('study-test', JSON.stringify({ n: 100, minutes: 0 })); // as the old version left them
 }, me);
@@ -45,7 +45,7 @@ const orders = new Set(); let reviews = 0;
 for (let i = 0; i < 12; i++) {
   const now = await shown(); assert.deepEqual(now.map(x => x[0]), ['A', 'B', 'C', 'D']); orders.add(now.map(x => x[1]).join(''));
   if (+(await p.innerText('.stem')).match(/number (\d+)/)[1] < 12) reviews++;
-  await p.keyboard.press(i % 2 ? 'c' : '3'); assert.equal(await p.getAttribute('.choice.picked', 'data-k'), now[2][1]); // the third one on the screen, whatever its key
+  await p.keyboard.press('c'); assert.equal(await p.getAttribute('.choice.picked', 'data-k'), now[2][1]); // the third one on the screen, whatever its key
   if (!i) await shot('picked');
   await p.click('[data-sure=unsure]'); await p.waitForSelector('#next'); assert.deepEqual(await shown(), now);
   assert.equal(!!(await p.locator('.choice.wrong').count()), now[2][1] !== 'A'); if (!i) await shot('answered');
