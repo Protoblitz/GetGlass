@@ -23,11 +23,11 @@ export const ONCE = [
   ['marathon', 'Centurion', 'flag', '#22c55e', '#166534', '100 questions in one day'],
 ];
 export const SECRET = [
-  ['comeback', 'Resurrection', 'history', '#10b981', '#064e3b', 'Came back after 10 days away'],
-  ['overflow', 'Double Pour', 'droplet', '#38bdf8', '#0c4a6e', 'Doubled your daily goal'],
-  ['bottoms', 'Full Glass', 'trophy', '#f59e0b', '#7c2d12', 'Filled your glass to 100%'],
-  ['night', 'Lights Out', 'moon', '#6366f1', '#1e1b4b', 'Studied the day before competition'],
-  ['chameleon', 'Chameleon', 'palette', '#ec4899', '#4c1d95', 'Tried every accent color'],
+  ['comeback', 'Resurrection', 'history', '#ff8a3d', '#b3123f', 'Came back after 10 days away'],
+  ['overflow', 'Double Pour', 'droplet', '#5eead4', '#0e6470', 'Doubled your daily goal'],
+  ['bottoms', 'Full Glass', 'trophy', '#f472b6', '#6d1247', 'Filled your glass to 100%'],
+  ['night', 'Lights Out', 'moon', '#334a8f', '#070b1f', 'Studied the day before competition'],
+  ['chameleon', 'Chameleon', 'palette', '#a3e635', '#15803d', 'Tried every accent color'],
 ];
 // days: what each plan day asked and got, from progress(). met(date, answers): whether that day's goal was reached.
 export function measure({ sessions, questions, days = {}, met, learned = 0, glass = 0, tests = [], topics = 0, sent = 0, accents = [], colors = 12, examDay = null }) {
@@ -95,15 +95,30 @@ const ICONS = {
 const picture = name => name === 'logo' ? `<path d="${LOGO}" fill="#fff" stroke="#fff" stroke-width="1.600" stroke-linejoin="round" transform="translate(19.200 19.700) scale(1.300)"/>`
   : `<g transform="translate(21.400 21.400) scale(1.550)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</g>`;
 const HEX = 'M40 5 70 22.500V57.500L40 75 10 57.500V22.500Z';
+// Each secret has a shape of its own, by its picture: a phoenix burst, a drop, a poured seal, a night window, a paint splash.
+const SECRETS = {
+  history: ['M40 1 49 17 66 9 63 27 80 34 66 45 74 62 55 60 51 79 40 65 29 79 25 60 6 62 14 45 0 34 17 27 14 9 31 17Z', '#ffd166'],
+  droplet: ['M40-1C52 17 72 30 72 48a32 31 0 0 1-64 0C8 30 28 17 40-1Z', '#ccfbf1'],
+  trophy: ['M40 4q8 8 19 3 2 12 14 14-5 11 3 19-8 8-3 19-12 2-14 14-11-5-19 3-8-8-19-3-2-12-14-14 5-11-3-19 8-8 3-19 12-2 14-14 11 5 19-3Z', '#fbcfe8'],
+  moon: ['M10 76V34a30 31 0 0 1 60 0v42Z', '#c7d2fe'],
+  palette: ['M39 3c13-2 14 11 24 13s16 12 9 21 9 20-3 29-17-2-27 7-25 6-25-7-18-12-12-25-1-14 6-22S26 5 39 3Z', '#fff'],
+};
+const STARS = '<g fill="#fff"><circle cx="20" cy="27" r="1.500"/><circle cx="60" cy="22" r="2"/><circle cx="56" cy="65" r="1.300"/><circle cx="19" cy="62" r="1.800"/><circle cx="66" cy="45" r="1.200"/></g>';
 const RIM = ['#c98a5b', '#dbe2ea', '#f5b820'];
 let drawn = 0;
 // tier 1 to 3 for ones that upgrade; 'once' and 'secret' have shapes of their own. A secret not found yet is only a question mark.
 export function badge(glyph, light, dark, tier, locked = false) {
   const id = `aw${++drawn}`, fill = `fill="url(#${id})"`;
-  const defs = `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient>`;
+  const stops = tier === 'secret' && glyph === 'palette' ? ['#f43f5e', '#f59e0b', '#22c55e', '#0ea5e9', '#a855f7'] : [light, dark];
+  const defs = `<linearGradient id="${id}" x1="0" y1="0" x2="${stops.length > 2 ? 1 : 0}" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
   let frame, plate = '';
-  if (tier === 'secret') frame = `<path d="M40 5 75 40 40 75 5 40Z" ${locked ? 'fill="#111114" stroke="#55555c"' : `${fill} stroke="#e9d5ff"`} stroke-width="4" stroke-linejoin="round"/>`;
-  else if (tier === 'once') frame = `<circle cx="40" cy="40" r="33" ${fill} stroke="#f5b820" stroke-width="4"/><circle cx="40" cy="40" r="27" fill="none" stroke="#fff" stroke-opacity=".35"/>`;
+  // Not found yet, every secret looks the same, so the shape gives nothing away.
+  if (tier === 'secret' && locked) frame = '<path d="M40 5 75 40 40 75 5 40Z" fill="#111114" stroke="#55555c" stroke-width="4" stroke-linejoin="round"/>';
+  else if (tier === 'secret') {
+    const [shape, edge] = SECRETS[glyph];
+    frame = `<path d="${shape}" ${fill} stroke="${edge}" stroke-width="3.500" stroke-linejoin="round"/>${glyph === 'moon' ? STARS : ''}`;
+  }
+  else if (tier === 'once') frame = `<rect x="10" y="10" width="60" height="60" rx="17" ${fill} stroke="${light}" stroke-width="4"/>`;
   else {
     const t = Math.max(0, tier - 1);
     frame = t === 0 ? `<circle cx="40" cy="40" r="29" ${fill} stroke="${RIM[0]}" stroke-width="4"/>`
