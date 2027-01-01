@@ -466,6 +466,9 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .assign{display:grid;grid-template-columns:110px minmax(0,1fr) 170px;gap:12px}.assign :is(input,select){width:100%;box-sizing:border-box}@media(max-width:600px){.assign{grid-template-columns:1fr}}
 :root[data-font=readable] body{font-family:Verdana,Tahoma,sans-serif;letter-spacing:.02em;word-spacing:.06em}:root[data-contrast=high]{--mute:var(--ink);--line:var(--mute)}
 :root[data-focus] body.studying :is(.side,.nums,.show,.mix,.study .line){display:none!important}
+.gate{display:grid;grid-template-columns:1fr 1fr;width:100%;align-items:stretch;min-height:100dvh}.gate .signin{align-self:center;justify-self:center;width:100%;box-sizing:border-box}.signin .back{display:inline-flex;align-items:center;min-height:var(--tap);margin-bottom:12px;color:var(--mute);text-decoration:none}.signin .back+.logo{display:block;margin:0 auto}.signin .remember{margin-top:20px}.signin .alt{margin:0}
+.gate aside{margin:16px;border-radius:28px;background:var(--acc);color:var(--field);padding:64px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}.gate aside h2{font-size:clamp(30px,3.6vw,48px);line-height:1.12;letter-spacing:-.03em;margin:0 0 24px;text-wrap:balance;color:inherit}.gate aside ul{list-style:none;padding:0;margin:0;font-size:18px;line-height:2.2}.gate aside .logo{width:150px;height:150px;margin-top:40px;color:inherit;fill:currentColor}.gate aside .logo *{fill:currentColor}
+@media(max-width:840px){.gate{grid-template-columns:minmax(0,1fr)}.gate aside{display:none}}
 </style>
 <script src="/js/tables.js"></script>
 </head>
