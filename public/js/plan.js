@@ -10,8 +10,12 @@ export function makePlan(app) {
   const { S, $, main, esc, many, toast, confirmInline } = app;
   const all = sel => [...document.querySelectorAll(sel)];
   const num = n => n.toLocaleString();
-  const plan = () => S.meta.plan || null;
-  const save = doc => { S.meta.plan = { ...doc, id: 'plan', updatedAt: Date.now() }; app.saveMeta(S.meta.plan); };
+  // On this page changes wait in a draft until Save plan is pressed. Picking a plan on Home saves at once.
+  let draft = null;
+  const plan = () => draft || S.meta.plan || null;
+  const keep = doc => { S.meta.plan = { ...doc, id: 'plan', updatedAt: Date.now() }; app.saveMeta(S.meta.plan); };
+  const save = doc => { draft = { ...doc, id: 'plan' }; };
+  const dirty = () => !!draft && JSON.stringify(draft.history) !== JSON.stringify(S.meta.plan?.history);
 
   // How long a question takes this person, or 40 seconds until there are enough answers to tell.
   function seconds() {
@@ -39,6 +43,7 @@ export function makePlan(app) {
   function contents() {
     const qs = app.questions().filter(scorable), repeats = repeated(qs), { exams, diff } = pickOf(plan()), count = new Map();
     for (const q of qs) for (const g of groupsOf(q, repeats)) count.set(g, (count.get(g) || new Set()).add(q.familyId));
+    const on = (choiceOn(plan(), Date.now()) || plan()?.history?.find(x => x.target))?.target;
     const families = new Set(planned(app.questions(), plan(), app.ratings()).filter(scorable).map(q => q.familyId)).size;
     const levels = g => `<div class="chips" role="group" aria-label="${LABEL[g]} difficulty">${DIFFICULTIES.map(d => `<button type="button" class="chip" data-level="${d}" data-of="${g}" aria-pressed="${!!diff[g]?.includes(d)}">${DIFF[d]}</button>`).join('')}</div>`;
     const row = (g, on, n) => `<li class="${on ? 'on' : ''}"><label><input type="checkbox" data-group="${g}" ${on ? 'checked' : ''}><b>${LABEL[g]}</b><span class="muted">${num(n)}</span></label>${on ? levels(g) : ''}</li>`;
@@ -46,8 +51,12 @@ export function makePlan(app) {
     return `<h2>What goes in</h2>
       <p class="muted small">Tick any mix. A question in any ticked group is in.${rated ? ' Under each, pick difficulties, or none for all of them. Difficulty is estimated.' : ''}</p>
       <ul class="incl ${rated ? '' : 'norate'}">${row('all', !exams.length, new Set(qs.map(q => q.familyId)).size)}${GROUPS.filter(g => count.get(g)).map(g => row(g, exams.includes(g), count.get(g).size)).join('')}</ul>
-      <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} in your plan${families ? '' : '. Pick another difficulty or group'}</p>`;
+      <p class="inplan" role="status"><b>${num(families)}</b> ${families === 1 ? 'question' : 'questions'} picked${!families ? '. Pick another difficulty or group' : TARGETS[on] < 1 ? `. ${NAMES[on]} covers <b>${num(Math.ceil(families * TARGETS[on]))}</b> of them` : ''}</p>
+      <div class="chips" role="group" aria-label="Saved mixes">${presets().map((p, i) => `<button type="button" class="chip" data-preset="${i}">${esc(p.name)}</button><button type="button" class="link" data-forget="${i}" aria-label="Delete ${esc(p.name)}">×</button>`).join('')}</div>
+      <p class="row"><input type="text" id="mixname" maxlength="30" aria-label="Name for this mix" placeholder="Name this mix"><button type="button" class="btn small" id="keepmix">Save mix</button></p>`;
   }
+  const presets = () => S.meta.settings.presets || [];
+  const keepPresets = list => { S.meta.settings.presets = list; app.saveMeta(S.meta.settings); };
   function setPick(change) {
     const now = pickOf(plan());
     save(choose(plan(), { pick: { exams: now.exams, diff: now.diff, ...change } }));
@@ -106,7 +115,8 @@ export function makePlan(app) {
   const firstDay = p => !!p.choice && p.daysLeft > 1 && beginsOn(plan()) === iso(Date.now());
 
   function view() {
-    const { p } = app.note(), next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
+    if (!dirty()) draft = null;
+    const p = draft ? app.preview(draft) : app.note().p, next = p.coming, c = p.choice || next, days = c?.days || ALL_DAYS;
     if (!app.questions().some(scorable)) { main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Plan</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>'; return; }
     const none = COMPETITION.noDate, over = none || p.daysLeft <= 0, t = none ? null : p.today;
     const line = none ? 'Add your competition date to plan your days.' : over ? `${COMPETITION.level} is here, so there is nothing left to plan. Pick your next level below.` : !c ? `${many(p.daysLeft, 'day')} to ${COMPETITION.level}. Pick how much you want to cover.`
@@ -118,7 +128,7 @@ export function makePlan(app) {
       <p class="lead">${line}</p>
       ${app.goal.pick()}
       ${none ? '' : missedLine(p)}
-      ${!over && t?.left ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep going' : 'Start today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
+      ${!over && t?.left && !draft ? `<p class="row"><button class="btn primary" id="today">${t.done ? 'Keep going' : 'Start today'}</button>${t.done ? `<span class="muted with">${t.done} of ${t.goal} done</span>` : ''}</p>` : ''}
       ${over ? '' : `${contents()}
       <h2>How much of it</h2>
       ${p.total ? options(p, days) : ''}
@@ -129,18 +139,25 @@ export function makePlan(app) {
       <p class="muted small">Days before this ask for nothing and never count as missed.</p>` : ''}
       ${c ? `<h2>${next ? 'The first week' : 'The week ahead'}</h2>${week(p)}` : ''}`}
       ${c && !over ? '<p class="stop"><button class="link" id="stopplan">Stop this plan</button></p>' : ''}
+      <div class="savebar${draft ? ' on' : ''}" role="status">${draft ? '<span><b>Not saved yet.</b> This is a preview.</span><button type="button" class="link" id="undoplan">Discard</button><button type="button" class="btn primary" id="saveplan">Save plan</button>' : S.meta.plan?.history?.some(x => x.target) ? '<span class="muted">✓ Your plan is saved.</span>' : ''}</div>
     </div></section>`;
     bind(days, p);
+    app.extra?.(main);
   }
   function bind(days, p) {
     if ($('#today')) $('#today').onclick = app.start;
     const again = sel => { const y = scrollY; view(); scrollTo(0, y); $(sel)?.focus({ preventScroll: true }); };
     app.goal.bind(again);
+    if ($('#saveplan')) $('#saveplan').onclick = () => { keep(draft); draft = null; toast('Plan saved.'); again('.picks3 input:checked'); };
+    if ($('#undoplan')) $('#undoplan').onclick = () => { draft = null; again('.picks3 input:checked'); };
     bindOptions(t => { again(`.picks3 [value="${t}"]`); });
     all('[data-group]').forEach(i => i.onchange = () => {
       const g = i.dataset.group, { exams } = pickOf(plan());
       setPick({ exams: g === 'all' ? [] : i.checked ? [...exams, g] : exams.filter(x => x !== g) }); again(`[data-group="${g}"]`);
     });
+    $('#keepmix').onclick = () => { const name = $('#mixname').value.trim(); if (!name) return toast('Name the mix first.'); keepPresets([...presets().filter(p => p.name !== name), { name, ...pickOf(plan()) }].slice(-8)); again('#mixname'); };
+    all('[data-preset]').forEach(b => b.onclick = () => { const p = presets()[b.dataset.preset]; setPick({ exams: p.exams, diff: p.diff }); again(`[data-preset="${b.dataset.preset}"]`); });
+    all('[data-forget]').forEach(b => b.onclick = () => { keepPresets(presets().filter((_, i) => i !== +b.dataset.forget)); again('#mixname'); });
     all('[data-level]').forEach(b => b.onclick = () => {
       const { level: d, of: g } = b.dataset, { diff } = pickOf(plan()), has = diff[g] || [];
       setPick({ diff: { ...diff, [g]: has.includes(d) ? has.filter(x => x !== d) : [...has, d] } }); again(`[data-level="${d}"][data-of="${g}"]`);
@@ -152,7 +169,8 @@ export function makePlan(app) {
     });
     const from = $('#from'); if (from) { from.onchange = () => { const v = from.value; if (!v || v > from.max) return; if (v < iso(Date.now())) { from.value = beginsOn(plan()); return toast('Pick today or later.'); } begin(v); again('#from'); }; }
     if ($('#tomorrow')) $('#tomorrow').onclick = () => { startTomorrow(); again('#from'); };
-    const st = $('#stopplan'); if (st) st.onclick = () => { if (confirmInline(st, 'Tap again to stop. Your finished days stay.')) { save(choose(plan(), { target: null })); view(); scrollTo(0, 0); } };
+    const st = $('#stopplan'); if (st) st.onclick = () => { if (confirmInline(st, 'Tap again to stop. Your finished days stay.')) { keep(choose(S.meta.plan, { target: null })); draft = null; view(); scrollTo(0, 0); } };
   }
-  return { view, options, bindOptions, missedLine, dayName, firstDay, startTomorrow, showCalendar: p => { month = 0; showCalendar(p); } };
+  const pickNow = then => all('.picks3 input').forEach(i => i.onchange = () => { keep(choose(S.meta.plan, { target: i.value })); toast('Plan saved.'); then(i.value); });
+  return { view, options, discard: () => { draft = null; }, bindOptions: pickNow, missedLine, dayName, firstDay, startTomorrow: () => { startTomorrow(); if (draft) { keep(draft); draft = null; } }, showCalendar: p => { month = 0; showCalendar(p); } };
 }

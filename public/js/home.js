@@ -5,26 +5,27 @@ const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const date = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const DAY = 864e5, num = n => n.toLocaleString();
 
-// ---- The logo with its gaps closed. It fills from the base up, and the top of the fill is the pages' V. ----
+// ---- The logo with its gaps closed. It fills from the base up, and the top of the fill curves like liquid. ----
 const SHAPE = '<path d="M12 10 50 21.8 88 10 75 50 50 61 25 50Z" stroke-width="4" stroke-linejoin="round"/><path d="M43 57H57V80H43z" stroke="none"/><rect x="24" y="79" width="52" height="14" rx="5" stroke="none"/>';
-// Where the point of the V sits when 0, 1/40, 2/40 ... of the logo's area is filled, so half the questions is half the blue.
-const LEVELS = [101, 95.4, 93.3, 91.5, 89.7, 87.8, 85.8, 83.2, 77.5, 70.8, 64.2, 60, 58.3, 56.6, 54.9, 53.3, 51.7, 50.1, 48.6, 47.1, 45.6, 44.1, 42.7, 41.3, 39.9, 38.5, 37.1, 35.8, 34.5, 33.2, 31.9, 30.6, 29.4, 28.1, 26.9, 25.7, 24.5, 23.3, 22.2, 21, 19];
-function vee(share) {
+// The top of the fill is a meniscus: flat in the middle, curling up at the walls. This is where its middle sits when
+// 0, 1/40, 2/40 ... of the logo's area is filled, so half the questions is half the blue.
+const LEVELS = [100, 91.7, 89.9, 88.1, 86.3, 84.5, 82.6, 80.6, 76, 69.3, 62.6, 57.4, 54.9, 53, 51.3, 49.6, 48, 46.4, 44.8, 43.2, 41.7, 40.2, 38.7, 37.2, 35.8, 34.4, 33, 31.6, 30.2, 28.9, 27.6, 26.3, 25, 23.7, 22.4, 21.2, 20, 18.7, 17.3, 15.6, 7];
+function surface(share) {
   const at = Math.max(0, Math.min(1, share)) * 40, i = Math.min(39, Math.floor(at));
-  const y = LEVELS[i] + (LEVELS[i + 1] - LEVELS[i]) * (at - i), side = y - 15.53;
-  return `M0 ${side}L50 ${y}L100 ${side}V130H0z`;
+  const y = LEVELS[i] + (LEVELS[i + 1] - LEVELS[i]) * (at - i);
+  return `M0 ${y - 5}C22 ${y - 4} 26 ${y} 50 ${y}S78 ${y - 4} 100 ${y - 5}V130H0z`;
 }
 let shown = null; // what the logo last showed, so finishing a set visibly raises it
-export function glass(share) {
+export function glass(share, note = 'Fills as you learn questions') {
   const pct = !share ? '0%' : share < .01 ? 'Under 1%' : Math.floor(share * 100) + '%';
-  return `<figure class="cup"><svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${vee(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg><figcaption><b>${pct} full</b>Fills as you learn questions</figcaption></figure>`;
+  return `<figure class="cup"><svg class="glass" viewBox="8 6 84 89" aria-hidden="true"><defs><clipPath id="level"><path d="${surface(shown ?? share)}"/></clipPath></defs><g class="empty-g">${SHAPE}</g><g class="full-g" clip-path="url(#level)">${SHAPE}</g></svg><figcaption><b>${pct} full</b>${note}</figcaption></figure>`;
 }
 export function pour(share) {
   const from = shown ?? share, path = document.querySelector('#level path'); shown = share;
   if (!path) return;
-  if (from === share || matchMedia('(prefers-reduced-motion:reduce)').matches) { path.setAttribute('d', vee(share)); return; }
+  if (from === share || matchMedia('(prefers-reduced-motion:reduce)').matches) { path.setAttribute('d', surface(share)); return; }
   const t0 = performance.now();
-  const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 900)), e = 1 - (1 - k) ** 3; path.setAttribute('d', vee(from + (share - from) * e)); if (k < 1 && path.isConnected) requestAnimationFrame(step); };
+  const step = t => { const k = Math.min(1, Math.max(0, (t - t0) / 900)), e = 1 - (1 - k) ** 3; path.setAttribute('d', surface(from + (share - from) * e)); if (k < 1 && path.isConnected) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 
@@ -102,19 +103,18 @@ export function testScores(list) {
   const last = list[list.length - 1], best = Math.max(...list.map(t => t.pct));
   return ['Practice tests', list.length > 1 ? `Latest ${last.pct}%, best ${best}%` : `${last.pct}% on ${date(last.at)}. Take another to see your scores over time.`, list.length > 1 ? chart('tests', `Practice test scores, from ${list[0].pct}% to ${last.pct}%.`) : ''];
 }
+// The graphs on Home, one widget each. Only ones with something to show are filled in.
 // exam: the topics worth the most at State, [{ ia, items }], for someone without enough answers to rank their own.
 export function graphs(h, exam) {
   const share = w => Math.round(w.k / w.n * 100) + '%', W = h.weeks, weak = h.topics.length && h.topics.length >= Math.min(3, exam.length), top = Math.max(...exam.map(t => t.items));
-  // Only graphs with something to show; the rest join in as answers come in.
-  const ready = [
-    (h.daysLeft > 0 || h.days.length > 1) && [h.daysLeft > 0 ? `Will I finish before ${COMPETITION.level}?` : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)],
-    weak ? ['Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`)]
-      : exam.length && ["What's on the exam the most?", `Out of 100 questions at ${COMPETITION.level}. Pick one to practice, or <a href="#topics">see every topic</a>`, `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(t.ia)}: ${t.items} of 100. Practice 10."><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`],
-    W.length > 1 && ['Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)],
-    h.topics.some(t => t.again) && ['Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)],
-  ].filter(Boolean);
-  return (ready.length ? `<div class="ev">${ready.map(([q, sub, body]) => `<section><h2>${q}</h2><p class="s">${sub}</p>${body}</section>`).join('')}</div>` : '')
-    + (ready.length < 4 ? '<p class="muted later">More graphs show up here as you keep studying.</p>' : '');
+  const card = (q, sub, body) => `<div class="ev"><section><h2>${q}</h2><p class="s">${sub}</p>${body}</section></div>`;
+  return {
+    pace: h.daysLeft > 0 || h.days.length > 1 ? card(h.daysLeft > 0 ? `Will I finish before ${COMPETITION.level}?` : 'How much did I learn?', paceLine(h), chart('finish', `${h.learned} of ${h.total} questions learned so far.`)) : '',
+    topics: weak ? card('Which topics are weak?', 'Right on the first try. Pick one to practice, or <a href="#topics">see every topic</a>', rows(h, bar, t => t.first, t => `${t.ia}: ${t.first} of ${t.n} right on the first try.`))
+      : exam.length ? card("What's on the exam the most?", `Out of 100 questions at ${COMPETITION.level}. Pick one to practice, or <a href="#topics">see every topic</a>`, `<ul class="tp">${exam.map(t => `<li><button data-start="adaptive" data-n="10" data-ia="${esc(t.ia)}" aria-label="${esc(`${t.ia}: ${t.items} of 100. Practice 10.`)}"><b>${esc(t.ia)}</b><i class="bar"><i style="width:${t.items / top * 100}%"></i></i><span>${t.items}</span></button></li>`).join('')}</ul>`) : '',
+    trend: W.length > 1 ? card('Is my score going up?', 'Right on the first try, each week', chart('weekly', `First-try score by week, from ${share(W[0])} to ${share(W[W.length - 1])}.`)) : '',
+    reviewed: h.topics.some(t => t.again) ? card('Did reviewing help?', '<span class="k"><span><i class="a"></i>First try</span><span><i></i>Latest try</span></span>', rows(h, change, t => t.latest, t => `${t.ia}: ${t.first} of ${t.n} right on the first try, ${t.latest} on the latest.`)) : '',
+  };
 }
 
 // Draw each graph at the size it really has, and show the exact number for the nearest point.
