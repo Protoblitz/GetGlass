@@ -69,9 +69,11 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       ${onOff('freeze', 'Streak Freeze', 'One missed day a week keeps your streak', !!set().freeze)}
       ${onOff('later', 'Explanations at the End', 'Practice moves straight to the next question', !!set().later)}
       <p class="lbl">Questions in a New Set</p>${seg('setLen', [['', 'Last Used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
-      <label class="lbl">Daily Reminder <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
-      <p class="row"><button type="button" class="btn small" id="ics">Add to My Calendar</button>${offer ? '<button type="button" class="btn small" id="install">Install GetGlass</button>' : ''}</p>
-      <p class="muted small">Opens in your calendar app, which does the reminding.</p>
+      ${onOff('reminding', 'Daily Reminder', 'Get a nudge from your own calendar', !!set().reminding)}
+      <div id="remindset" ${set().reminding ? '' : 'hidden'}><label class="lbl">Reminder Time <input type="time" id="remind" value="${esc(set().remind || '17:00')}"></label>
+      <p class="row"><button type="button" class="btn small" id="ics">Add to My Calendar</button></p>
+      <p class="muted small">Opens in your calendar app, which does the reminding. Turning this off here does not remove an event you already added there.</p></div>
+      ${offer ? '<p class="row"><button type="button" class="btn small" id="install">Install GetGlass</button></p>' : ''}
     </div></section>`;
   const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
   const prefs = (root, again) => {
@@ -80,6 +82,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
   };
   function bindStudy(again) {
     prefs('#study', again);
+    $('[data-switch=reminding]').addEventListener('change', e => { $('#remindset').hidden = !e.target.checked; });
     $('#remind').onchange = e => save('remind', e.target.value);
     $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
     if ($('#install')) $('#install').onclick = () => offer.prompt();

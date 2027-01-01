@@ -397,6 +397,8 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .past{list-style:none;margin:0 0 24px;padding:0}.past li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.past li>span{flex:1 1 220px;display:flex;flex-direction:column}.past small{color:var(--mute)}
 .keylist{list-style:none;margin:0;padding:0;max-width:420px}.keylist li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.keylist .btn{min-width:120px}.keylist em{color:var(--mute);font-style:normal}
 @media(hover:none) and (pointer:coarse){.panel.keys{display:none}}
+.keys .switch{margin-top:0;border-top:0}
+.myplan{background:var(--field);border:1px solid var(--line);border-radius:var(--r-l);padding:4px 18px 18px;margin:18px 0}.myplan dl{margin:0}.myplan dl>div{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.myplan dt{color:var(--mute)}.myplan dd{margin:0;font-weight:600}.myplan .meter{margin:14px 0 6px}
 .card{margin-bottom:18px}.card:has(>.who){min-height:0;padding:8px 0 0}.card .who{margin:12px 0}.card .bio,.bio{margin:0 0 6px;overflow-wrap:anywhere}
 #pbio{width:100%;box-sizing:border-box;resize:vertical}
 .who{display:flex;gap:18px;align-items:center;margin:4px 0 18px}.who p{margin:0;overflow-wrap:anywhere}.who .name{font-size:28px;font-weight:700;line-height:1.2}
@@ -417,7 +419,8 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .w .list li:first-child{border-top:0}.w .opts{max-width:none}
 .w-glass{justify-content:center}
 .board:not(.editing) .w-today{padding-left:0;background:none;border:0}
-.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.w.dragging{z-index:20;opacity:.92;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
+.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.board.editing .w{transition:none}.slot{grid-column:var(--x)/span var(--w);grid-row:var(--y)/span var(--h);border:2px dashed var(--acc);border-radius:var(--r-l);opacity:.5}
+.w.dragging{position:fixed;margin:0;overflow:hidden;z-index:20;opacity:.95;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
 .tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-bottom:8px}.tools button{min-width:32px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font-size:13px;cursor:pointer}.tools .grab{cursor:grab;touch-action:none;font-weight:600;text-align:left}.tools.nudges{justify-content:flex-start;gap:4px}
 .people{list-style:none;margin:12px 0 0;padding:0}.people li{border-top:1px solid var(--line)}.people li.muted{padding:14px 0}.people a{display:flex;align-items:center;gap:12px;min-height:60px;text-decoration:none;color:var(--ink)}.people a:hover{background:var(--on-nav)}.people .avatar{width:40px;height:40px;font-size:18px}.people span:not(.avatar){display:flex;flex-direction:column;flex:1;min-width:0}.people small,.people em{color:var(--mute);font-size:13px;font-style:normal}#pfind{width:100%;box-sizing:border-box;margin-top:14px}
 #mine .switch{border:0;padding:0;margin:0}.people a{width:100%}.people em{margin-left:auto}#who .who h1{margin:0}#who .bio{margin:0 0 16px}
