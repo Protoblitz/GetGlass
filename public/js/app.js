@@ -629,13 +629,16 @@ const lastAt = s => s.items[s.items.length - 1]?.at || s.startedAt;
 const waitingSets = () => sessions().filter(s => !s.marks && !s.endedAt && s.queue && s.items?.length && s.queue.slice(resumeAt(s)).some(id => S.questions.has(id))).sort((a, b) => lastAt(b) - lastAt(a));
 const answered = s => `${s.items.filter(i => !i.retry).length}${s.endless ? '' : ` of ${new Set(s.queue).size}`} answered`;
 const KEEP = 3; // older ones than this end by themselves, with their answers kept
-// Leaves whatever is open. A practice set with answers waits; one without is dropped. A test waits on the Test page.
+// Takes a set off this device and the server, after any save of it that is still on its way.
+function discard(s) { S.sessions.delete(s.id); sessionChain = sessionChain.then(() => S.store.del('sessions', s.id)).catch(e => toast('Not saved: ' + (e.message || e.code), true)); }
+// Leaves whatever is open. A practice set with answers waits; one without is deleted. A test waits on the Test page.
 function leaveSet() {
   const P = S.practice, s = P?.session; S.practice = null;
   if (!s || s.endedAt) return;
   if (isTest(s)) return void saveSession(s);
   const end = x => { x.endedAt = Date.now(); x.abandoned = true; delete x.paused; saveSession(x); };
-  if (!s.items.length || resumeAt(s) >= s.queue.length) return end(s);
+  if (!s.items.length) return discard(s);
+  if (resumeAt(s) >= s.queue.length) return end(s);
   s.paused = true; saveSession(s); waitingSets().slice(KEEP).forEach(end);
 }
 // Goes to a set or test that was left, or back to the open one.
