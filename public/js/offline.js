@@ -22,7 +22,7 @@
   for (const e of ['pointerdown', 'keydown', 'drop']) addEventListener(e, x => { if (!x.repeat && !['Control', 'Meta', 'Shift', 'Alt', 'F5'].includes(x.key) && !x.ctrlKey && !x.metaKey) touched = Date.now(); }, { capture: true, passive: true });
   // A new version comes in by itself when nobody has done anything in the page yet, on the way to Home, Plan or Progress,
   // or when the page was left alone for half an hour. Anywhere else a button offers it. behind: another tab already moved.
-  const calm = () => ['', '#today', '#plan', '#progress'].includes(location.hash);
+  const calm = () => ['', '#home', '#plan', '#progress'].includes(location.hash);
   const waiting = () => behind || !!reg?.waiting && !!sw.controller;
   const button = () => { const b = document.getElementById('update'); if (b) b.hidden = !waiting() || going; };
   async function go(asked) {

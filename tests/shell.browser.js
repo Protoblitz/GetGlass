@@ -20,11 +20,11 @@ assert.ok(await p.evaluate(() => document.querySelector('.col').inert));
 await p.keyboard.press('Shift+Tab'); assert.equal(await focused(), 'menu'); await p.keyboard.press('Shift+Tab'); assert.equal(await focused(), 'Chapter');
 await p.keyboard.press('Escape'); assert.equal(await open(), false); assert.equal(await focused(), 'menu'); console.log('ok  the drawer traps focus, closes on Escape and gives focus back');
 await p.click('#menu'); await p.mouse.click(360, 400); assert.equal(await open(), false); console.log('ok  a tap outside closes it');
-await p.click('#menu'); await p.click('#sections a[href="#bank"]'); await p.waitForSelector('#bq'); assert.equal(await open(), false); assert.equal(await p.innerText('#where'), 'Questions'); console.log('ok  choosing a section goes there and closes it');
-await p.click('a[href="#topics"]'); await p.waitForSelector('#crumbs:not([hidden])'); assert.match(await p.innerText('#crumbs'), /Questions\s*\/\s*Topic map/);
+await p.click('#menu'); await p.click('#sections a[href="#questions"]'); await p.waitForSelector('#bq'); assert.equal(await open(), false); assert.equal(await p.innerText('#where'), 'Questions'); console.log('ok  choosing a section goes there and closes it');
+await p.click('a[href="#topics"]'); await p.waitForSelector('#crumbs:not([hidden])'); assert.match(await p.innerText('#crumbs'), /Questions\s*\/\s*Topic map/i);
 await p.click('#crumbs a'); await p.waitForSelector('#bq'); assert.equal(await p.isVisible('#crumbs'), false); console.log('ok  breadcrumbs lead back');
 await p.click('#menu'); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(200); assert.equal(await open(), false); assert.equal(await p.isVisible('#menu'), false);
-for (const h of ['today', 'plan', 'practice', 'test', 'skills', 'roleplay', 'bank', 'progress', 'mistakes', 'chapter']) { await p.click(`#sections a[href="#${h}"]`); await p.waitForSelector(`#sections a[href="#${h}"][aria-current=page]`, { state: 'attached' }); }
+for (const h of ['home', 'plan', 'practice', 'mock-tests', 'flashcards', 'roleplay', 'questions', 'progress', 'mistakes', 'chapter']) { await p.click(`#sections a[href="#${h}"]`); await p.waitForSelector(`#sections a[href="#${h}"][aria-current=page]`, { state: 'attached' }); }
 console.log('ok  every side bar entry opens and is marked as current');
 // Every page's title starts at the same left edge, and the calendar on Progress keeps its seven columns.
 for (const width of [375, 1024, 1440]) {

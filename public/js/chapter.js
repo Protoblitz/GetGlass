@@ -48,7 +48,7 @@ export function makeChapter(app) {
     page(`<h1>Join ${esc(look.name)}</h1><p class="lead">${esc(look.advisor)} runs this chapter and has to let you in.</p><p>${SHARED} You can leave at any time.</p>
       ${name('mine', 'Your name, as your advisor knows it', 40, S.meta.settings.nick || '')}<p class="row"><button class="btn primary" id="ask">Ask to Join</button><button class="btn" id="nope">Not Now</button></p>`);
     $('#ask').onclick = () => { const n = val('mine', 'Type your name first'); if (n) { code = ''; act('/chapter/join', { code: c, name: n }, 'Asked. Your advisor has to let you in.'); } };
-    $('#nope').onclick = () => { code = ''; location.hash = '#today'; };
+    $('#nope').onclick = () => { code = ''; location.hash = '#home'; };
   }
   function draw(d) { d.role === 'advisor' ? advisor(d) : d.role ? member(d) : none(); }
   function none() {
