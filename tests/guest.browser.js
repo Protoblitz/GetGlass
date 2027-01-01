@@ -29,7 +29,7 @@ assert.match(await a.innerText('.qhead'), /1 of 20/); assert.match(await main(a)
 await a.click('.choice'); await a.click('[data-sure=sure]'); await a.waitForSelector('#why'); assert.match(await main(a), /Why it's right/); assert.doesNotMatch(await main(a), /Next review/); await a.click('#next');
 await answer(a, 2); await a.reload(); await a.waitForSelector('.choice'); assert.match(await a.innerText('.qhead'), /Question 4 of/); console.log('ok  one click to the first of 20 samples, and a reload keeps the place');
 for (const h of ['plan', 'bank', 'import', 'progress', 'data', 'test', 'challenge', 'people', 'cards']) { await a.evaluate(h => { location.hash = h; }, h); await a.waitForSelector('.keep'); assert.match(await main(a), /of 3 right/, h); assert.equal(await a.$('#mixer, input[type=file]'), null, h); }
-assert.deepEqual(await a.$$eval('nav a, #gear', l => l.filter(x => x.offsetParent).map(x => x.textContent.trim())), ['Home', 'Sign in']); await shot(a, 'home'); console.log('ok  every other page leads back to the guest page');
+assert.deepEqual(await a.$$eval('nav a, #gear', l => l.filter(x => x.offsetParent).map(x => x.textContent.trim())), ['Home', 'Sign In']); await shot(a, 'home'); console.log('ok  every other page leads back to the guest page');
 assert.equal(await a.locator('input[type=file], a[href="#import"]').count(), 0);
 assert.deepEqual([...new Set(a.calls)], ['GET /api/me']); console.log('ok  nothing sent to the server');
 await a.click('nav .gi'); await a.waitForSelector('.signin'); assert.match(await main(a), /guest answers move/); await a.goBack(); await a.waitForSelector('.keep'); console.log('ok  back from the sign-in page to the same answers');

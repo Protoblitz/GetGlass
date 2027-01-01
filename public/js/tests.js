@@ -77,11 +77,11 @@ export function makeTests(app) {
   const autoName = () => { const r = T.r; return `${r.source ? S.sources.get(r.source)?.name || 'Exam' : r.mix === 'custom' ? 'My mix' : mixes().find(m => m[0] === r.mix)[1]}, ${many(T.queue.length, 'question')}`; };
 
   // One tab, two modes, told apart by when the answers show.
-  function tabs(on) { return `<h1>${{ practice: 'Practice', test: 'Mock Tests', roleplay: 'Roleplay' }[on] || 'Flashcards'}</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
+  function tabs(on) { return `<h1>${{ practice: 'Practice', 'mock-tests': 'Mock Tests', roleplay: 'Roleplay' }[on] || 'Flashcards'}</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['mock-tests', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['flashcards', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
 
   function view() {
     if (!app.questions().some(scorable)) {
-      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#today">Back to Home</a><a class="btn" href="#challenge">Challenge a Friend</a></p></div></section>';
+      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#home">Back to Home</a><a class="btn" href="#challenge">Challenge a Friend</a></p></div></section>';
       return;
     }
     if (!T) load({ ...lastRecipe(), picked: [], without: [], each: false }); else draft();
@@ -101,7 +101,7 @@ export function makeTests(app) {
     const levels = app.levelsHere(), sources = [...S.sources.values()].filter(s => qs.some(q => scorable(q) && (q.occurrences || []).some(o => o.sourceId === s.id))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const modes = Object.keys(MODES).filter(k => k !== 'adaptive' && (k === 'mixed' || k === r.mode || pool({ ...r, exam: [], source: '', mode: k }).length));
     $('#maker').innerHTML = `
-    ${T.id ? '<div class="row between headrow"><h1>Edit Test</h1><button class="link" id="fresh">New Test</button></div>' : tabs('test')}
+    ${T.id ? '<div class="row between headrow"><h1>Edit Test</h1><button class="link" id="fresh">New Test</button></div>' : tabs('mock-tests')}
     ${T.id ? '' : shelf()}
     ${T.id ? '' : `${exams()}<div class="test"><div><b>Exam Day</b><span>A full timed test with no Exit button</span></div><p><button class="btn small" id="examday">Start</button></p></div><h2 class="build">Build Your Own</h2>${friendRow()}`}
     ${group('Pick from', `<div class="chips">${modes.map(k => chip('mode', k, MODES[k][0], r.mode === k)).join('')}</div>`)}
@@ -337,7 +337,7 @@ export function makeTests(app) {
     on('#next', () => last ? wrapUp() : goTo(s.idx + 1)); on('#done', wrapUp);
     on('#back', () => P.check ? goTo(s.idx) : goTo(s.idx - 1)); on('#first', () => goTo(s.queue.findIndex(x => !s.marks[x]?.choice))); on('#hand', handIn);
     // Leaving stops the clock. The test waits on the Test page and on Home.
-    on('#quit', () => { spend(P); app.saveSession(s); S.practice = null; app.go('#test'); });
+    on('#quit', () => { spend(P); app.saveSession(s); S.practice = null; app.go('#mock-tests'); });
     app.bindNums();
     on('#flag', () => { app.editQ(q, { flagged: !q.flagged }); take(); $('#flag').focus({ preventScroll: true }); });
   }
@@ -385,7 +385,7 @@ export function makeTests(app) {
       <p class="lead">${[`${pct}%`, mins ? `${many(mins, 'minute')}${s.limit ? ` of ${s.limit / 60000}` : ''}` : '', blank ? `${blank} left blank` : ''].filter(Boolean).join(', ')}</p>
       ${out ? `<p class="muted">${app.leftOut(out)}</p>` : ''}
       ${at >= 5000 ? `<p class="muted">The clock was stopped for ${at < 60000 ? many(Math.round(at / 1000), 'second') : at < 5400000 ? many(Math.round(at / 60000), 'minute') : at < 172800000 ? many(Math.round(at / 3600000), 'hour') : many(Math.round(at / 86400000), 'day')} while you were away from this test.</p>` : ''}
-      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice What You Missed</button>' : ''}${early ? '<button class="btn" id="more">Keep Going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New Questions</button>${isSaved ? '' : '<button class="btn" id="save">Save Test</button>'}<a class="btn" href="#test" id="home">Done</a></p>
+      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice What You Missed</button>' : ''}${early ? '<button class="btn" id="more">Keep Going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New Questions</button>${isSaved ? '' : '<button class="btn" id="save">Save Test</button>'}<a class="btn" href="#mock-tests" id="home">Done</a></p>
       <h2>By Topic</h2>${bars(topics)}
       ${paceHTML(s)}
       ${diffs.length > 1 ? `<h2>By Difficulty</h2>${bars(diffs)}` : ''}

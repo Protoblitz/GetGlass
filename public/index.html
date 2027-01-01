@@ -40,7 +40,7 @@ main{outline:none;flex:1;display:flex;flex-direction:column}main:focus-visible{o
 
 body:not(.in) header{display:none}
 /* A guest has the samples and their score, so the bar holds Home and Sign in */
-:is(nav,.side) .gi{display:none}.guest nav a:not([href="#today"],.gi),.guest #gear,.guest :is(#mix,#new,#again){display:none!important}.guest nav .gi{display:flex}
+:is(nav,.side) .gi{display:none}.guest nav a:not([href="#home"],.gi),.guest #gear,.guest :is(#mix,#new,#again){display:none!important}.guest nav .gi{display:flex}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;white-space:nowrap;color:var(--ink);text-decoration:none;margin-right:auto}
 /* The logo: an open book as a cup, in one color. */
 .logo{--m:var(--acc);width:22px;height:22px;flex:none}.logo .m{fill:var(--m);stroke:var(--m)}.logo .f{stroke:none}
@@ -78,23 +78,17 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 40px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px 32px;margin:12px 0 20px}
 .figs b{display:block;font-size:24px;font-variant-numeric:tabular-nums;font-weight:700;line-height:1.15}.figs.sm b{font-size:22px}.figs span{color:var(--mute);font-size:15px}
-/* Homepage, shown before signing in: one centered column, then a row of trophies along the bottom */
+/* Homepage, shown before signing in */
 .signed-out>header{display:none}
-.hero{flex:none;height:100dvh;min-height:560px;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(28px + env(safe-area-inset-top)) var(--pad) 0}
-.hero p{margin:0}.hero .mark{display:flex;align-items:center;gap:12px;font-size:30px;font-weight:700;letter-spacing:-.02em}.hero .mark .logo{width:38px;height:38px}
-.hero h1{font-size:clamp(40px,7vw,76px);line-height:1.08;letter-spacing:-.035em;margin:clamp(24px,6dvh,56px) 0 12px}
-.hero .sub{font-size:19px;color:var(--mute);text-wrap:balance}
-.hero .go{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:28px 0 14px}.hero .go .btn{font-size:16px;min-height:48px;padding:8px 22px}
-.hero .fine{font-size:14px;color:var(--mute);text-wrap:balance}
-.hero .shelf{flex:1;min-height:0;width:100vw;margin-top:clamp(20px,4.5dvh,44px);display:flex;align-items:flex-end;justify-content:center}
-/* Yours in front, smaller and quieter ones running off both sides. --k is the size, --m the one color of each. */
-.shelf{isolation:isolate}.shelf .logo{position:relative;height:calc(min(96%,88vw)*var(--k));width:auto;aspect-ratio:1;margin:0 clamp(-44px,-1.2vw,-18px)}
-.shelf .logo:nth-child(4){z-index:4;--k:1}
-.shelf .logo:is(:nth-child(3),:nth-child(5)){z-index:3;--k:.78;--m:light-dark(#99C2EB,#376EA8)}
-.shelf .logo:is(:nth-child(2),:nth-child(6)){z-index:2;--k:.6;--m:light-dark(#C2DBF4,#28527D)}
-.shelf .logo:is(:nth-child(1),:nth-child(7)){z-index:1;--k:.44;--m:light-dark(#D9E8F7,#213E5B)}
-@media(max-width:559px){.hero .go{flex-direction:column;align-self:stretch}.hero .go .btn{width:100%}.shelf .logo{margin:0 -6vw}}
-@media(max-height:560px) and (min-width:560px){.hero{min-height:0;height:auto;padding-bottom:20px}.hero h1{margin-top:12px;font-size:40px}.hero .go{margin:14px 0 8px}.hero .shelf{display:none}}
+.land{width:100%;max-width:760px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) var(--pad) 40px;box-sizing:border-box}
+.land .top{display:flex;justify-content:space-between;align-items:center}.land .mark{display:flex;align-items:center;gap:10px;margin:0;font-size:20px;font-weight:700}.land .mark .logo{width:28px;height:28px}
+.land section{margin-top:56px}.hero{text-align:center}.hero p{margin:0}.hero h1{font-size:clamp(38px,6vw,62px);line-height:1.08;letter-spacing:-.035em;margin:0 0 16px;text-wrap:balance}
+.hero .sub{font-size:19px;color:var(--mute);text-wrap:balance;max-width:560px;margin:0 auto}.hero .go{display:flex;justify-content:center;margin:28px 0 10px}.hero .go .btn{font-size:16px;min-height:48px;padding:8px 26px}
+.land .fine{font-size:14px;color:var(--mute)}.land footer{margin-top:48px;border-top:1px solid var(--line);padding-top:16px}
+.demo{background:var(--field);border:1px solid var(--line);border-radius:var(--r-l);padding:22px}.demo>p:first-child{margin:0}.demo h2{font-size:20px;line-height:1.4;margin:8px 0 16px}
+.demo .picks{display:grid;gap:8px}.demo .picks .btn{display:flex;gap:14px;justify-content:flex-start;text-align:left;min-height:48px}.demo .picks .btn:disabled{opacity:.6}.demo .picks .btn.right{opacity:1;border-color:#248a3d;box-shadow:inset 0 0 0 1px #248a3d}.demo .picks .btn.wrong{opacity:1;border-color:#d70015;box-shadow:inset 0 0 0 1px #d70015}.demo .why:empty{display:none}.demo .why{margin:16px 0 0}
+.feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}.feats>div{background:var(--field);border:1px solid var(--line);border-radius:var(--r-l);padding:16px}.feats h3{margin:0 0 6px;font-size:16px}.feats p{margin:0;color:var(--mute);font-size:15px}
+@media(max-width:559px){.feats{grid-template-columns:1fr}.hero .go .try,.hero .go .btn{width:100%}}
 .signin{margin:auto;padding:32px var(--pad);text-align:center;max-width:620px}.signin .logo{width:72px;height:72px}.signin h1{margin:16px 0 8px}.signin .lead{margin:0 0 24px;text-wrap:balance}/* color-scheme: without it the browser paints a white box behind Google's button on a dark page */.signin #gbtn{color-scheme:light;display:flex;justify-content:center;min-height:var(--tap);margin-top:28px}
 .muted{color:var(--mute)}.small{font-size:14px}.lead{font-size:16px;text-wrap:pretty}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row.between{justify-content:space-between}.wrapr{align-items:flex-end}
@@ -397,6 +391,8 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .past{list-style:none;margin:0 0 24px;padding:0}.past li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.past li>span{flex:1 1 220px;display:flex;flex-direction:column}.past small{color:var(--mute)}
 .keylist{list-style:none;margin:0;padding:0;max-width:420px}.keylist li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.keylist .btn{min-width:120px}.keylist em{color:var(--mute);font-style:normal}
 @media(hover:none) and (pointer:coarse){.panel.keys{display:none}}
+.keys .switch{margin-top:0;border-top:0}
+.myplan{background:var(--field);border:1px solid var(--line);border-radius:var(--r-l);padding:4px 18px 18px;margin:18px 0}.myplan dl{margin:0}.myplan dl>div{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.myplan dt{color:var(--mute)}.myplan dd{margin:0;font-weight:600}.myplan .meter{margin:14px 0 6px}
 .card{margin-bottom:18px}.card:has(>.who){min-height:0;padding:8px 0 0}.card .who{margin:12px 0}.card .bio,.bio{margin:0 0 6px;overflow-wrap:anywhere}
 #pbio{width:100%;box-sizing:border-box;resize:vertical}
 .who{display:flex;gap:18px;align-items:center;margin:4px 0 18px}.who p{margin:0;overflow-wrap:anywhere}.who .name{font-size:28px;font-weight:700;line-height:1.2}
@@ -417,7 +413,8 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .w .list li:first-child{border-top:0}.w .opts{max-width:none}
 .w-glass{justify-content:center}
 .board:not(.editing) .w-today{padding-left:0;background:none;border:0}
-.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.w.dragging{z-index:20;opacity:.92;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
+.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.board.editing .w{transition:none}.slot{grid-column:var(--x)/span var(--w);grid-row:var(--y)/span var(--h);border:2px dashed var(--acc);border-radius:var(--r-l);opacity:.5}
+.w.dragging{position:fixed;margin:0;overflow:hidden;z-index:20;opacity:.95;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
 .tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-bottom:8px}.tools button{min-width:32px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font-size:13px;cursor:pointer}.tools .grab{cursor:grab;touch-action:none;font-weight:600;text-align:left}.tools.nudges{justify-content:flex-start;gap:4px}
 .people{list-style:none;margin:12px 0 0;padding:0}.people li{border-top:1px solid var(--line)}.people li.muted{padding:14px 0}.people a{display:flex;align-items:center;gap:12px;min-height:60px;text-decoration:none;color:var(--ink)}.people a:hover{background:var(--on-nav)}.people .avatar{width:40px;height:40px;font-size:18px}.people span:not(.avatar){display:flex;flex-direction:column;flex:1;min-width:0}.people small,.people em{color:var(--mute);font-size:13px;font-style:normal}#pfind{width:100%;box-sizing:border-box;margin-top:14px}
 #mine .switch{border:0;padding:0;margin:0}.people a{width:100%}.people em{margin-left:auto}#who .who h1{margin:0}#who .bio{margin:0 0 16px}
@@ -458,30 +455,30 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 <header>
   <div class="top">
     <button id="menu" class="mbar" aria-controls="sections" aria-expanded="false" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span id="where" class="mbar"></span>
-    <a class="brand" href="#today"><svg class="logo" viewBox="8 8 84 85" preserveAspectRatio="xMidYMax" aria-hidden="true"><path class="m" d="M12 10 50 21.8 88 10 75 50 50 61 25 50Z" stroke-width="4" stroke-linejoin="round"/><path class="m f" d="M43 57H57V80H43z"/><rect class="m f" x="24" y="79" width="52" height="14" rx="5"/></svg>GetGlass</a>
+    <a class="brand" href="#home"><svg class="logo" viewBox="8 8 84 85" preserveAspectRatio="xMidYMax" aria-hidden="true"><path class="m" d="M12 10 50 21.8 88 10 75 50 50 61 25 50Z" stroke-width="4" stroke-linejoin="round"/><path class="m f" d="M43 57H57V80H43z"/><rect class="m f" x="24" y="79" width="52" height="14" rx="5"/></svg>GetGlass</a>
     <nav id="sections" aria-label="Sections">
       <p class="grp">Study</p>
-      <a href="#today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/></svg>Home</a>
+      <a href="#home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5"/></svg>Home</a>
       <a href="#plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg>Plan</a>
       <p class="grp">Practice</p>
       <a href="#practice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5l3.5 3.5-11 11zM14 6.5 17.5 10"/></svg>Practice</a>
-      <a href="#test"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 2h6"/></svg>Mock Tests</a>
+      <a href="#mock-tests"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 2h6"/></svg>Mock Tests</a>
       <a href="#roleplay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Roleplay</a>
-      <a href="#skills"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13v12H7zM4 16V4h13"/></svg>Flashcards</a>
+      <a href="#flashcards"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13v12H7zM4 16V4h13"/></svg>Flashcards</a>
       <p class="grp">Review</p>
-      <a href="#bank"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Questions</a>
+      <a href="#questions"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Questions</a>
       <a href="#progress"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></svg>Progress</a>
       <a href="#mistakes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5h.01"/></svg>Mistakes</a>
       <a href="#history"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4l3 2"/></svg>History</a>
       <p class="grp">Team</p>
-      <a href="#who"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M7.5 17c.8-2 2.5-3 4.5-3s3.700 1 4.500 3"/></svg>People</a>
+      <a href="#people"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M7.5 17c.8-2 2.5-3 4.5-3s3.700 1 4.500 3"/></svg>People</a>
       <a href="#chapter"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 19.5c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.6 3.5 5.1"/></svg>Chapter</a>
       <a class="gi" href="#signin"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg>Sign In</a>
     </nav>
     <div class="side">
       <span id="store-kind" class="pill" role="status" hidden></span>
       <button id="update" title="Get the new version. Your place is kept." hidden>Update Ready</button>
-      <a href="#data" id="gear" title="Profile and account" aria-label="Profile and account"><svg class="i" viewBox="-1 -1 26 26" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></a>
+      <a href="#profile" id="gear" title="Profile and account" aria-label="Profile and account"><svg class="i" viewBox="-1 -1 26 26" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></a>
       <button id="theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3 6.7 6.7M17.3 17.3 18.7 18.7M5.3 18.7 6.7 17.3M17.3 6.7 18.7 5.3"/></svg></button>
       <button id="slim"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14M16 9.5 13.5 12l2.5 2.5"/></svg></button>
     </div>

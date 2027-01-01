@@ -418,7 +418,7 @@ const routes = {
   'GET /members': { admin: true, async run() {
     const { rows } = await query(
       `select m.email, m.is_admin, m.active, m.last_seen is not null as joined, m.last_seen, coalesce(m.relink_until > now(), false) as relink,
-         (select count(*)::int from docs d where d.email = m.email and d.coll = 'sessions' and d.body is not null) as sessions,
+         (select count(*)::int from docs d where d.email = m.email and d.coll = 'sessions' and (d.body->'items'->0 is not null or d.body->'marks' is not null)) as sessions, -- the ones History shows
          (select coalesce(sum(bytes + 128 + octet_length(coll) + octet_length(id)), 0)::bigint from docs d where d.email = m.email) as bytes
        from members m order by m.is_admin desc, m.created_at, m.email`);
     return { members: rows.map(r => ({ email: r.email, admin: r.is_admin, active: r.active, joined: r.joined, relink: r.relink, lastSeen: r.last_seen, sessions: r.sessions, bytes: Number(r.bytes) })) };
