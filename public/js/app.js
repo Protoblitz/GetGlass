@@ -13,15 +13,16 @@ import { askSignIn, viewPeople } from './account.js';
 import { glass, pour, graphs, testScores, drawGraphs } from './home.js';
 import { makeTests } from './tests.js';
 import { isTest, mergeTests, regrade } from './tests-model.js';
-import { ALL_DAYS, joinGlasses, pickOf, planned, progress, toSave } from './plan-model.js';
+import { ALL_DAYS, joinGlasses, pickOf, planned, progress, toSave, TARGETS } from './plan-model.js';
 import { makePlan } from './plan.js';
 import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
-import { streak, dailyGoal } from './streak.js';
+import { streak } from './streak.js';
 import { makeProfile, applyLook, startPage } from './profile.js';
 import { makeBoard } from './board.js';
 import { flame, tier, burst } from './flair.js';
+import { measure } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
@@ -422,9 +423,20 @@ function note() {
   if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); burst(); }
   return { p };
 }
-addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); route(); });
+addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); if (location.hash !== '#plan') PLANNER.discard(); route(); });
 
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// The plan sets each day's goal. A streak only asks that you show up: ten answers, or a finished plan day. A day off asks nothing.
+const ANY_DAY = 10;
+const goalFor = p => d => p.log[d]?.done ? 1 : p.days[d]?.off ? 0 : Math.min(ANY_DAY, p.days[d]?.goal || ANY_DAY);
+const metGoal = p => (d, n) => !!p.log[d]?.done || n >= (p.days[d]?.goal || ANY_DAY);
+// What Home counts: the questions the plan asks for, or all of them without a plan.
+function planStats(p) {
+  const on = p.choice || p.coming, h = homeStats(on ? planned(scored(), S.meta.plan, RATINGS) : scored(), sessions());
+  if (!on) return h;
+  const want = Math.ceil(h.total * TARGETS[on.target]);
+  return { ...h, total: want, learned: Math.min(h.learned, want), projected: h.projected === null ? null : Math.min(h.projected, want) };
+}
 const questions = () => [...S.questions.values()];
 const sessions = () => [...S.sessions.values()];
 // Scores leave out answers Claude wasn't sure of, and with the choice on Progress everything without an official key.
@@ -464,7 +476,7 @@ function viewToday() {
     if ($('#sample')) $('#sample').onclick = () => trySamples(20);
     return;
   }
-  const h = homeStats(scored(), sessions()), { p } = note(), t = p.today, days = COMPETITION.noDate ? h.daysLeft = 0 : h.daysLeft, share = h.total ? h.learned / h.total : 0;
+  const { p } = note(), h = planStats(p), t = p.today, days = COMPETITION.noDate ? h.daysLeft = 0 : h.daysLeft, share = h.total ? h.learned / h.total : 0;
   // A set from today carries on with the main button. Older ones wait in a row, so they can't hold up today.
   const sets = waitingSets(), set = sets.find(s => localISO(new Date(lastAt(s))) === localISO()) || null;
   const flagged = questions().filter(q => q.flagged && scorable(q)).length;
@@ -473,7 +485,7 @@ function viewToday() {
 
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
-  const daily = dailyGoal(S.meta.settings.daily), run = streak(sessions(), daily, new Date(), !!S.meta.settings.freeze);
+  const daily = t?.goal || ANY_DAY, run = streak(sessions(), goalFor(p), new Date(), !!S.meta.settings.freeze);
   const byToday = S.meta.settings.glassOf === 'today', level1 = byToday ? Math.min(1, t?.goal ? t.done / t.goal : run.today / daily) : share;
   if (pick) title = 'Pick your plan';
   else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice anyway'; }
@@ -503,7 +515,7 @@ function viewToday() {
   const facts = `<dl class="props">
         <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
-        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} of ${daily} answered <a class="quiet" href="#plan">Change goal</a></dd></div>` : ''}
+        ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} answered</dd></div>` : ''}
         ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd class="with">${flame(run.days)}${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>`;
@@ -517,7 +529,7 @@ function viewToday() {
     glass: glass(level1, byToday ? "Fills with today's goal" : 'Fills as you learn questions'),
     sets: !pick && list ? `<h2>Pick up where you left off</h2><ul class="list">${list}</ul>` : '',
     ...homeCards(),
-    streak: S.meta.settings.showStreak === false ? '' : `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${run.today} of ${daily} answered today.</p>`,
+    streak: S.meta.settings.showStreak === false ? '' : `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal} in your plan today` : `${run.today} answered today`}.</p>`,
     countdown: COMPETITION.noDate || days <= 0 ? '' : big('Countdown', many(days, 'day'), `until ${COMPETITION.level}`),
     ...(S.meta.settings.graphs === false ? {} : graphs(h, exam)),
   };
@@ -543,12 +555,11 @@ function homeCards() {
     score: p ? `<h2>Predicted score</h2><p><b class="big">${p.score}</b> out of 100</p><p class="muted small">Likely ${p.low} to ${p.high}. An estimate, not an official score.</p>` : '<h2>Predicted score</h2><p class="muted">Shows after 30 first tries.</p>',
   };
 }
-const setupHTML = () => `<h2>Set up in three steps</h2><p class="muted">1. What you're getting ready for</p>${GOAL.pick()}<p class="muted">2. Questions a day</p><div class="chips">${[5, 10, 20, 40].map(n => `<button type="button" class="chip" data-daily="${n}" aria-pressed="${dailyGoal(S.meta.settings.daily) === n}">${n}</button>`).join('')}</div>
-  <label class="lbl">3. Your name <input type="text" id="sname" maxlength="40" autocomplete="name" value="${esc(S.meta.settings.nick || '')}"></label><p><button class="btn small primary" id="setupdone">Done</button></p>`;
+const setupHTML = () => `<h2>Set up in two steps</h2><p class="muted">1. What you're getting ready for</p>${GOAL.pick()}
+  <label class="lbl">2. Your name <input type="text" id="sname" maxlength="40" autocomplete="name" value="${esc(S.meta.settings.nick || '')}"></label><p class="muted small">Your <a href="#plan">plan</a> sets how much to do each day.</p><p><button class="btn small primary" id="setupdone">Done</button></p>`;
 function bindCards() {
   const keep = fields => { Object.assign(S.meta.settings, fields); editMeta('settings', fields); };
   GOAL.bind(() => route());
-  document.querySelectorAll('[data-daily]').forEach(b => b.onclick = () => { keep({ daily: +b.dataset.daily }); route(); });
   if ($('#sname')) $('#sname').onchange = e => keep({ nick: e.target.value.replace(/\s+/g, ' ').trim() });
   if ($('#setupdone')) $('#setupdone').onclick = () => { keep({ setup: true }); route(); };
   if ($('#drill')) $('#drill').onclick = () => startSession({ mode: 'adaptive', n: 10, ia: weakTopics() });
@@ -1409,10 +1420,17 @@ const GOAL = makeGoal({ S, $, esc, saveMeta });
 const BOARD = makeBoard({ S, $, esc, save: board => editMeta('settings', { board }), redraw: () => route() });
 const PAIRS_PAGE = makePairs({ $, main, esc });
 const SOCIAL = makeSocial({ S, $, main, esc, toast, challenge: u => { CHALLENGE.to(u); location.hash = '#challenge'; }, card: () => {
-  const set = S.meta.settings, learned = homeStats(scored(), sessions()).learned, run = streak(sessions(), dailyGoal(set.daily), new Date(), !!set.freeze).days, answered = sessions().flatMap(s => s.items || []).filter(i => i.choice).length;
+  const set = S.meta.settings, learned = homeStats(scored(), sessions()).learned, run = streak(sessions(), goalFor(note().p), new Date(), !!set.freeze).days, answered = sessions().flatMap(s => s.items || []).filter(i => i.choice).length;
   return { name: set.nick || '', bio: set.bio || '', event: set.event || '', face: set.face || '', photo: set.photo || '', streak: run, answered, badges: [run >= 7 && '7 day streak', run >= 30 && '30 day streak', answered >= 100 && '100 answered', answered >= 1000 && '1,000 answered', learned >= 500 && '500 learned'].filter(Boolean) };
 } });
-const PROFILE = makeProfile({ tests: () => TESTS.scores().length, strengths: () => iaStats(scored(), sessions(), level()).rows.filter(r => r.firstN >= 5).map(r => ({ ia: r.ia, k: r.firstK, n: r.firstN })).sort((a, b) => b.k / b.n - a.k / a.n).slice(0, 3), api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
+// Everything the achievements are worked out from.
+function awardStats() {
+  const { p } = note(), h = planStats(p), goal = goalFor(p);
+  return { goal, stats: measure({ sessions: sessions(), questions: scored(), days: p.days, met: metGoal(p), learned: homeStats(scored(), sessions()).learned,
+    glass: h.total ? h.learned / h.total : 0, tests: TESTS.scores(), topics: iaStats(scored(), sessions(), level()).rows.filter(r => r.firstN >= 10 && r.firstK / r.firstN >= 0.8).length,
+    sent: S.meta.settings.sent || 0, accents: S.meta.settings.accents || [], examDay: COMPETITION.noDate ? null : COMPETITION.startDate }) };
+}
+const PROFILE = makeProfile({ awards: awardStats, strengths: () => iaStats(scored(), sessions(), level()).rows.filter(r => r.firstN >= 5).map(r => ({ ia: r.ia, k: r.firstK, n: r.firstN })).sort((a, b) => b.k / b.n - a.k / a.n).slice(0, 3), api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
 const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ practice: ia => startSession({ mode: 'adaptive', n: 20, ia: [ia] }), topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(), S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
@@ -1421,7 +1439,7 @@ const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSes
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
 const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
-const PLANNER = makePlan({ extra: main => {
+const PLANNER = makePlan({ preview: plan => progress(questions(), sessions(), plan, S.meta.glasses, Date.now(), RATINGS), extra: main => {
   main.insertAdjacentHTML('beforeend', PROFILE.studyHTML());
   PROFILE.bindStudy(focus => { const y = scrollY; PLANNER.view(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
 }, questions, ratings: () => RATINGS, goal: GOAL, S, $, main, esc, many, toast, confirmInline, sessions, saveMeta, note, start: startToday });

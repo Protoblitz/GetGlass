@@ -25,15 +25,12 @@ export function flame(days, cls = '') {
   return `<svg class="flame f-${t.key} ${cls}" viewBox="13 6 40 57" role="img" aria-label="${t.name}"><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient><path class="out" fill="url(#${id})" d="M34 8c2 12 18 17 18 33a19 20 0 0 1-38 0c0-9 4-14 8-18 0 6 3 9 6 9-2-9 0-18 6-24z"/><path class="core" fill="${core}" d="M33 34c2 6 9 9 9 17a10 10 0 0 1-20 0c0-4 2-7 4-9 0 3 2 4 4 4-1-5 0-9 3-12z"/></svg>`;
 }
 
-// Each is [name, how many it takes, which number it goes by, picture].
-const GOALS = [['First steps', 1, 'answered', '👣'], ['Century', 100, 'answered', '💯'], ['Grinder', 1000, 'answered', '⚙️'], ['Week strong', 7, 'best', '🔥'], ['Month strong', 30, 'best', '🌋'],
-  ['Scholar', 500, 'learned', '📚'], ['Half glass', 1600, 'learned', '🥈'], ['Full glass', 3000, 'learned', '🏆'], ['Sharp', 80, 'sharp', '🎯'], ['Test taker', 1, 'tests', '📝']];
-export const achievements = stats => GOALS.map(([name, need, by, icon]) => ({ name, need, icon, have: Math.min(need, stats[by] || 0), done: (stats[by] || 0) >= need }));
 // The longest run of days that each met the goal.
 export function bestStreak(sessions, goal) {
   const per = new Map(); for (const s of sessions) for (const i of s.items || []) if (i.choice && i.at) { const d = localISO(new Date(i.at)); per.set(d, (per.get(d) || 0) + 1); }
   let best = 0, run = 0, last = null;
-  for (const d of [...per.keys()].filter(d => per.get(d) >= goal).sort()) { const next = last && new Date(last + 'T12:00'); next?.setDate(next.getDate() + 1); run = next && localISO(next) === d ? run + 1 : 1; last = d; best = Math.max(best, run); }
+  const of = d => typeof goal === 'function' ? goal(d) : goal;
+  for (const d of [...per.keys()].filter(d => of(d) > 0 && per.get(d) >= of(d)).sort()) { const next = last && new Date(last + 'T12:00'); next?.setDate(next.getDate() + 1); run = next && localISO(next) === d ? run + 1 : 1; last = d; best = Math.max(best, run); }
   return best;
 }
 // The last `weeks` weeks, a column a week from Sunday, shaded in quarters of the busiest day (or of the goal, if that is more).
