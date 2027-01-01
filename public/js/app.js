@@ -203,7 +203,7 @@ async function boot() {
     if (!guest && isGuest()) was = await moveGuest(S.store);
     const [qs, ss, src, meta, library] = await Promise.all([
       ...['questions', 'sessions', 'sources', 'meta'].map(c => S.store.all(c)),
-      guest ? null : loadLibrary(S.store, api),
+      loadLibrary(S.store, api).catch(e => { if (!guest) throw e; return null; }),
       loadRatings(),
     ]);
     if (library) {
@@ -237,7 +237,7 @@ async function boot() {
   for (const x of S.sessions.values()) if (!x.endedAt && x.queue) x.idx = resumeAt(x);
   const open = [...S.sessions.values()].filter(x => !x.endedAt && x.queue && x.queue.slice(x.idx).some(id => S.questions.has(id))).sort((a, b) => b.startedAt - a.startedAt)[0];
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
-  if (guest && !questions().length) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
+  if (guest && !sessions().length) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
   route();
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
 }
@@ -379,11 +379,8 @@ function route() {
   if (RENAMED[head]) { name = [RENAMED[head], ...rest].join('/'); history.replaceState(null, '', '#' + name); }
   if (name.startsWith('people/')) { SOCIAL.open(name.slice(7)); name = 'people'; } else if (name === 'people') SOCIAL.open('');
   if (name !== 'home') BOARD.stop();
-  if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
-    if (name === 'signin') return location.reload();
-    if (name !== 'practice' || !S.practice) name = 'home';
-  }
-  const fn = name === 'home' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
+  if (S.me.guest && name === 'signin') return location.reload(); // signing in starts from a fresh page
+  const fn = S.me.guest && NEEDS_ACCOUNT.includes(name) ? GUESTS.wall : ROUTES[name] || viewToday;
   const tab = { reports: 'profile', pairs: 'flashcards', members: 'profile', tutoring: 'profile', topics: 'questions', cards: 'flashcards', challenge: 'mock-tests' }[name] || (ROUTES[name] ? name : 'home');
   document.querySelectorAll('#sections a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   placeInShell(name, tab);
@@ -397,7 +394,7 @@ function route() {
 const CRUMBS = { reports: ['profile', 'Profile', 'Reports'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'profile' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
-  const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
+  const c = CRUMBS[name], el = $('#crumbs');
   el.hidden = !c; el.innerHTML = c ? `<a href="#${c[0]}">${c[1]}</a><span aria-hidden="true">/</span><span aria-current="page">${c[2]}</span>` : '';
 }
 // The phone's drawer of sections. While it's open the page behind is out of reach, and closing it puts focus back.
@@ -810,8 +807,7 @@ function keepNote(q) {
 }
 
 function nextReview(q) {
-  if (S.me.guest) return ''; // no reviews without an account
-  const r = reviewPlan(questions(), sessions()).get(q.familyId); if (!r) return '';
+    const r = reviewPlan(questions(), sessions()).get(q.familyId); if (!r) return '';
   const s = S.practice.session, last = s.items[s.items.length - 1], soon = s.queue.indexOf(q.id, s.idx + 1) > 0;
   const d = daysBetween(localISO(), localISO(new Date(r.due))), when = d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
   const again = soon ? `It comes back later in this set, and again ${when}.` : `Next review: ${when}.`;
@@ -829,7 +825,7 @@ function reveal(q, sure) {
   topUp(s, correct ? 0 : STUDY.retryAfter);
   if (!correct && !s.recipe) placeRetry(s); // a test keeps the questions it was made with
   saveSession(P.session);
-  if (S.meta.settings.later && !S.me.guest) return advance(q);
+  if (S.meta.settings.later) return advance(q);
   viewPractice();
   const why = $('#why'); why.focus({ preventScroll: true });
   // Bring the explanation up if it landed low on the screen or below it.
@@ -888,8 +884,8 @@ function viewSummary(s) {
     ${times.length > 4 ? `<p class="muted">You usually took about ${many(each, 'second')} a question.</p>` : ''}
     ${t?.goal ? `<p class="lead">${t.left ? `Today: ${t.done} of ${t.goal}` : `Today's ${t.goal} are done.`}</p>` : ''}
     <p class="row">${go ? '<button class="btn primary" id="nextset">Keep Going</button>' : ''}${missed.length ? `<button class="btn${first}" data-start="missed" data-n="20">Retry Missed Questions</button>` : ''}${early ? `<button class="btn${missed.length ? '' : first}" id="more">${go ? 'Reopen this set' : 'Keep Going'}</button>` : ''}${again ? `<button class="btn${missed.length ? '' : first}" id="again">Same Mix Again</button>` : ''}<button class="btn" id="new">New Mix</button><a class="btn ${missed.length || early || again || go ? '' : 'primary'}" href="#home" id="home">Done</a></p>
-    ${!S.me.guest && guessed ? `<p class="muted">You guessed ${guessed} of the ones you got right, so ${guessed === 1 ? 'it comes' : 'they come'} back sooner.</p>` : ''}
-    ${!S.me.guest && sureWrong ? `<p class="muted">You were sure about ${sureWrong} you missed. ${sureWrong === 1 ? 'It comes' : 'They come'} first in your next review.</p>` : ''}
+    ${guessed ? `<p class="muted">You guessed ${guessed} of the ones you got right, so ${guessed === 1 ? 'it comes' : 'they come'} back sooner.</p>` : ''}
+    ${sureWrong ? `<p class="muted">You were sure about ${sureWrong} you missed. ${sureWrong === 1 ? 'It comes' : 'They come'} first in your next review.</p>` : ''}
     ${missed.length ? `<h2>What You Missed</h2><ul class="missed">${missed.map(q => `<li>${esc(q.stem)}<br><span class="muted small">Answer: ${esc((q.choices.find(c => c.key === q.answer) || {}).text)}${q.answerStatus === 'claude' ? ' (unofficial answer)' : ''}</span>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</li>`).join('')}</ul>` : ''}
     ${byIA.size > 1 ? `<h2>By Topic</h2><div class="bars">${[...byIA].map(([k, [c, n]]) => `<div class="brow"><span>${esc(k)}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
     ${S.me.guest ? GUESTS.keep() : ''}
@@ -913,7 +909,6 @@ function lastMix() { try { const m = JSON.parse(localStorage.getItem('study-set'
 const keepMix = m => (S.me.remember || S.me.guest) && localStorage.setItem('study-set', JSON.stringify({ ...m, v: 2 }));
 const lastN = () => { const n = S.meta.settings.setLen || lastMix().n; return Number.isInteger(n) && n >= 0 && n <= MOST ? n : 20; };
 function viewPracticeSetup() {
-  if (S.me.guest) { S.practice = null; S.mixing = false; location.hash = '#home'; return; }
   const open = S.mixing ? S.practice.session : null;
   if (!open) S.practice = null;
   if (!questions().some(scorable)) {
@@ -1369,8 +1364,8 @@ function viewData() {
     </div>
     <div class="panel">
       <h2 id="sec-account">Where It's Saved</h2>
-      <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
-      <p class="row"><button class="btn" id="signout">Sign Out</button></p>
+      ${S.me.guest ? `<p>Only in this browser. <a href="#signin">Sign in</a> to sync it across devices.</p><p class="row"><button class="btn" id="wipe">Erase My Answers and Leave</button></p>` : `<p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
+      <p class="row"><button class="btn" id="signout">Sign Out</button></p>`}
     </div>
     ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reported Questions</a><a class="btn" href="#members">See Who Has Signed In</a></p></div>` : ''}
     <div class="panel">
@@ -1391,7 +1386,7 @@ function viewData() {
       <label for="restore">Choose a Backup (.json)</label><input type="file" id="restore" accept=".json,application/json">
       ${noteHTML()}
     </div>
-    ${S.me.admin ? '' : `<div class="panel danger">
+    ${S.me.admin || S.me.guest ? '' : `<div class="panel danger">
       <h2>Delete Your Account</h2>
       <p>This removes your email, saved questions, answers, notes and challenges from the site for good. Download a backup first if you may want them back. Another device you use keeps its copy until you sign out there.</p>
       <p class="row"><button class="btn" id="erase">Delete My Account</button></p>
@@ -1402,7 +1397,8 @@ function viewData() {
     setTheme(b.dataset.themeSet);
   });
   bindKeys();
-  $('#signout').onclick = signOut;
+  if ($('#signout')) $('#signout').onclick = signOut;
+  if ($('#wipe')) $('#wipe').onclick = e => { if (confirmInline(e.target, 'Click again. This can\'t be undone')) forgetHere(); };
   PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
   if ($('#erase')) $('#erase').onclick = async e => {
     if (!confirmInline(e.target, 'Click again. This can\'t be undone')) return;
@@ -1469,7 +1465,8 @@ const MISTAKES = makeMistakes({ S, $, main, esc, many, questions, scored, sessio
 const TOPIC_MAP = makeTopics({ S, $, main, esc, many, scored, sessions, startSession, level, LEVEL_NAME });
 const CARDS = makeCards({ S, $, main, esc, many, questions, sessions, editMeta });
 const CHALLENGE = makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, confirmInline });
-const GUESTS = makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere });
+const GUESTS = makeGuest({ main, questions, startSession, trySamples });
+const NEEDS_ACCOUNT = ['people', 'reports', 'members', 'tutoring', 'challenge', 'chapter'];
 const PLANNER = makePlan({ preview: plan => progress(questions(), sessions(), plan, S.meta.glasses, Date.now(), RATINGS), extra: main => {
   main.insertAdjacentHTML('beforeend', PROFILE.studyHTML());
   PROFILE.bindStudy(focus => { const y = scrollY; PLANNER.view(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });

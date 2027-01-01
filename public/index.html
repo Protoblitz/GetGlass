@@ -40,7 +40,7 @@ main{outline:none;flex:1;display:flex;flex-direction:column}main:focus-visible{o
 
 body:not(.in) header{display:none}
 /* A guest has the samples and their score, so the bar holds Home and Sign in */
-:is(nav,.side) .gi{display:none}.guest nav a:not([href="#home"],.gi),.guest #gear,.guest :is(#mix,#new,#again){display:none!important}.guest nav .gi{display:flex}
+:is(nav,.side) .gi{display:none}.guest nav .gi{display:flex}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;white-space:nowrap;color:var(--ink);text-decoration:none;margin-right:auto}
 /* The logo: an open book as a cup, in one color. */
 .logo{--m:var(--acc);width:22px;height:22px;flex:none}.logo .m{fill:var(--m);stroke:var(--m)}.logo .f{stroke:none}
@@ -336,7 +336,7 @@ pre,.scroll{overflow-x:auto}
 .col{flex:1;display:flex;flex-direction:column}#crumbs[hidden]{display:none}
 #crumbs{display:flex;gap:8px;align-items:center;width:100%;max-width:976px;margin:0 auto;padding:14px 48px 0;font-size:14px;color:var(--mute)}#crumbs a{color:inherit;text-decoration:none;padding:4px 0}#crumbs a:hover{color:var(--ink);text-decoration:underline}#crumbs [aria-current]{color:var(--ink)}#crumbs+main>.band{padding-top:16px}
 .studying #crumbs,.signed-out #crumbs{display:none}
-#menu,#where,.scrim{display:none}.guest .grp{display:none}
+#menu,#where,.scrim{display:none}
 :is(.btn,.chip,.choice,.list button,.list a,.qsum,.area,nav a,.grid button){transition:background-color var(--t),border-color var(--t),color var(--t)}
 :is(.btn,.chip,.choice):active:not(:disabled){filter:brightness(.96)}
 /* Home: sections split by a line */
@@ -373,14 +373,14 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 /* Phones: the sections live in a drawer */
 @media(max-width:699px){
   #crumbs{padding:12px var(--pad) 0}
-  body.in:not(.guest) #menu{display:grid;place-items:center;width:44px;height:52px;margin-left:-10px;padding:0;background:none;border:0;cursor:pointer}#menu svg{width:22px;height:22px}
-  body.in:not(.guest) #where{display:block;flex:1;font-weight:600;font-size:15px}
-  body.in:not(.guest) nav{display:none}
+  body.in #menu{display:grid;place-items:center;width:44px;height:52px;margin-left:-10px;padding:0;background:none;border:0;cursor:pointer}#menu svg{width:22px;height:22px}
+  body.in #where{display:block;flex:1;font-weight:600;font-size:15px}
+  body.in nav{display:none}
   .q .stem{margin-top:12px}
-  body.in:not(.guest).nav-open nav{display:block;position:fixed;inset:0 auto 0 0;width:min(280px,82vw);overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)) 10px calc(20px + var(--foot));z-index:21;overscroll-behavior:contain}
-  body.in:not(.guest) nav a{justify-content:flex-start;gap:12px;min-height:44px;padding:0 10px;border:0;border-radius:var(--r);font-size:15px}
-  body.in:not(.guest) nav a[aria-current=page]{background:var(--on-nav)}
-  body.in:not(.guest) nav svg.i{display:block;width:19px;height:19px;stroke-width:1.7}
+  body.in.nav-open nav{display:block;position:fixed;inset:0 auto 0 0;width:min(280px,82vw);overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top)) 10px calc(20px + var(--foot));z-index:21;overscroll-behavior:contain}
+  body.in nav a{justify-content:flex-start;gap:12px;min-height:44px;padding:0 10px;border:0;border-radius:var(--r);font-size:15px}
+  body.in nav a[aria-current=page]{background:var(--on-nav)}
+  body.in nav svg.i{display:block;width:19px;height:19px;stroke-width:1.7}
   .nav-open .scrim{display:block;position:fixed;inset:0;z-index:20;background:rgb(0 0 0/.4)}.nav-open{overflow:hidden}.nav-open header{z-index:22}
 }
 /* The foot of the side bar: large icon buttons, in a row, stacked when the bar is narrow */
@@ -466,8 +466,11 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .assign{display:grid;grid-template-columns:110px minmax(0,1fr) 170px;gap:12px}.assign :is(input,select){width:100%;box-sizing:border-box}@media(max-width:600px){.assign{grid-template-columns:1fr}}
 :root[data-font=readable] body{font-family:Verdana,Tahoma,sans-serif;letter-spacing:.02em;word-spacing:.06em}:root[data-contrast=high]{--mute:var(--ink);--line:var(--mute)}
 :root[data-focus] body.studying :is(.side,.nums,.show,.mix,.study .line){display:none!important}
-.gate{display:grid;grid-template-columns:1fr 1fr;width:100%;align-items:stretch;min-height:100dvh}.gate .signin{align-self:center;justify-self:center;width:100%;box-sizing:border-box}.signin .back{display:inline-flex;align-items:center;min-height:var(--tap);margin-bottom:12px;color:var(--mute);text-decoration:none}.signin .back+.logo{display:block;margin:0 auto}.signin .remember{margin-top:20px}.signin .alt{margin:0}
-.gate aside{margin:16px;border-radius:28px;background:var(--acc);color:var(--field);padding:64px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}.gate aside h2{font-size:clamp(30px,3.6vw,48px);line-height:1.12;letter-spacing:-.03em;margin:0 0 24px;text-wrap:balance;color:inherit}.gate aside ul{list-style:none;padding:0;margin:0;font-size:18px;line-height:2.2}.gate aside .logo{width:150px;height:150px;margin-top:40px;color:inherit;fill:currentColor}.gate aside .logo *{fill:currentColor}
+.gate{display:grid;grid-template-columns:1fr 1fr;width:100%;min-height:100dvh}.gate .signin{align-self:center;justify-self:center;width:100%;max-width:400px;box-sizing:border-box;padding:32px var(--pad)}
+.signin .brandline{display:flex;justify-content:center;align-items:center;gap:10px;font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0 0 28px}.signin .brandline .logo{width:34px;height:34px}.signin h1{font-size:22px;margin:0 0 18px}.signin #gbtn{margin:0}
+.signin .or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:14px;margin:18px 0}.signin .or::before,.signin .or::after{content:"";flex:1;height:1px;background:var(--line)}
+.signin .guestbtn{display:flex;width:100%;justify-content:center;background:var(--ink);border-color:var(--ink);color:var(--field);box-sizing:border-box}.signin .remember{margin-top:24px}.signin .back{position:absolute;top:16px;left:16px;display:inline-flex;align-items:center;min-height:var(--tap);color:var(--mute);text-decoration:none}
+.gate aside{margin:16px;border-radius:28px;overflow:hidden;background:#101a3a;min-height:0}.gate aside svg{width:100%;height:100%;display:block}
 @media(max-width:840px){.gate{grid-template-columns:minmax(0,1fr)}.gate aside{display:none}}
 </style>
 <script src="/js/tables.js"></script>

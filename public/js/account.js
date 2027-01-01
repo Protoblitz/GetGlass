@@ -19,6 +19,7 @@ const loadGoogle = () => google ||= new Promise((res, rej) => {
 // Before signing in there are two pages: the homepage, and #signin behind its button. #try opens the samples as a guest.
 const logo = () => $('.brand .logo').outerHTML;
 
+// Guests study everything; an account adds syncing and other people.
 // The homepage: what the site is for, what it looks like, and how to start. The pictures of it are drawn here with example numbers.
 const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
 const meter = (name, pct) => `<li><span>${name}</span><b>${pct}%</b><i><i style="width:${pct}%"></i></i></li>`;
@@ -41,7 +42,7 @@ const FEATURES = [
 ];
 const FAQ = [
   ['Is GetGlass free?', 'Yes. Sign up with a Google account.'],
-  ['Do I need an account?', 'Not to try it: 20 sample questions work without one. An account unlocks the rest and saves your progress.'],
+  ['Do I need an account?', 'No. As a guest you can study everything, saved in this browser. An account syncs it across devices and adds friends and chapters.'],
   ['What is DECA?', 'A student organization for marketing, finance, hospitality and management. Competitors usually take a multiple-choice exam and act out roleplays for a judge, moving from districts to state to the International Career Development Conference.'],
   ['Is this made by DECA?', 'No. GetGlass is not made or endorsed by DECA.'],
 ];
@@ -52,14 +53,14 @@ function homePage() {
     <div class="lnav"><p class="mark">${logo()}GetGlass</p><div class="links">${jump('steps', 'How It Works')}${jump('roleplay', 'Roleplay')}${jump('faq', 'FAQ')}</div>
       <div class="acct"><a class="btn soft" href="#signin">Log In</a><a class="btn dark" href="#signin">Sign Up</a></div></div>
     <section class="hero"><h1>See where you stand in <span>20 questions.</span></h1>
-      <p class="sub">Try 20 DECA practice questions and see why each answer is right or wrong.</p>
-      <p class="try"><a class="btn dark" href="#try">Start the 20 Questions</a></p><p class="fine">No sign-up needed.</p>
+      <p class="sub">Start with 20 DECA practice questions and see why each answer is right or wrong.</p>
+      <p class="try"><a class="btn dark" href="#try">Start the 20 Questions</a></p><p class="fine">No sign-up needed. Guests get every question.</p>
       <div class="peek" role="img" aria-label="An example question and the explanation of its answer">
         <div class="shot"><p class="tag">Promotion</p><p>A bakery gives a free cookie to anyone who buys a coffee this weekend. What kind of promotion is this?</p>
           <ul><li class="on"><i>A</i>Sales promotion</li><li><i>B</i>Publicity</li><li><i>C</i>Institutional advertising</li><li><i>D</i>Personal selling</li></ul></div>
         <div class="shot why"><p class="tag">Correct</p><p>A short-term extra that gets people to buy now is sales promotion.</p><p class="tag">Publicity is attention a business earns rather than pays for.</p></div></div></section>
     <section id="steps"><h2>Three steps to your next trophy.</h2><div class="steps">${STEPS.map(([t, d, art], i) => `<article><div class="pic" aria-hidden="true">${art}</div><div class="txt"><span>0${i + 1}</span><h3>${t}</h3><p>${d}</p></div></article>`).join('')}</div></section>
-    <section id="roleplay" class="split"><div><h2>Meet your judge before they meet you.</h2><p class="sub">Plan against the clock, present, then answer the judge’s follow-up questions.</p><a class="btn dark" href="#signin">Sign Up to Try a Roleplay</a></div>
+    <section id="roleplay" class="split"><div><h2>Meet your judge before they meet you.</h2><p class="sub">Plan against the clock, present, then answer the judge’s follow-up questions.</p><a class="btn dark" href="#try">Continue as Guest</a></div>
       <div class="shot chat" role="img" aria-label="An example roleplay with the judge’s follow-up questions"><p class="tag">Example roleplay · Retail</p><p class="them">Our weekend sales are down. What would you do?</p><p class="me">I’d run a two-day offer: a free cookie with any coffee.</p><p class="them">How would you know it worked?</p><p class="me">I’d compare weekend sales with last month’s.</p></div></section>
     <section id="score" class="split"><div class="shot sheet" role="img" aria-label="An example judge’s scoring form"><p class="tag">Judge’s form · example</p>${[['Explains the promotional mix', 2], ['Describes a sales promotion', 3], ['Recommends a budget', 1], ['Communicates clearly', 2]].map(([n, v]) => `<div><span>${n}</span>${['Novice', 'Developing', 'Proficient', 'Exemplary'].map((r, i) => `<em${i === v ? ' class="on"' : ''}>${r}</em>`).join('')}</div>`).join('')}</div>
       <div><h2>Score yourself like the judge will.</h2><p class="sub">Finish a roleplay, then mark it line by line and see what to work on.</p></div></section>
@@ -92,12 +93,13 @@ export function askSignIn() {
 
 function signInPage(done) {
   const plain = !joinCode() && !linkCode(); // an invite or a challenge has to be signed into, so there is nowhere else to offer
-  main.innerHTML = `<div class="gate"><section class="signin">${plain ? '<a class="back" href="#">← Back</a>' : ''}${logo()}<h1>Welcome to GetGlass</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Log in or sign up with Google. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  main.innerHTML = `<div class="gate"><section class="signin">${plain ? '<a class="back" href="#">← Back</a>' : ''}<p class="brandline">${logo()}GetGlass</p><h1>Sign In</h1>
+    <p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
     <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p>
+    ${plain ? '<p class="or">or</p><a class="btn guestbtn" href="#try">Continue as Guest</a>' : ''}
     <label class="remember"><input type="checkbox" id="remember"> Remember me on this device and let me study offline</label>
-    <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p>
-    ${plain && !isGuest() ? '<p class="alt"><a href="#try">Try 20 questions without an account</a></p>' : ''}</section>
-    <aside><h2>Your next trophy starts here.</h2><ul><li>Exam questions that bring back what you miss</li><li>Timed mock tests and roleplays</li><li>A plan built around your competition date</li></ul>${logo()}</aside></div>`;
+    <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p></section>
+    <aside><svg viewBox="0 0 600 760" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="600" height="760" fill="#101a3a"/><circle cx="0" cy="0" r="1.0" fill="#fff" opacity="0.25"/><circle cx="137" cy="89" r="1.6" fill="#fff" opacity="0.43"/><circle cx="274" cy="178" r="2.2" fill="#fff" opacity="0.61"/><circle cx="411" cy="267" r="1.0" fill="#fff" opacity="0.79"/><circle cx="548" cy="356" r="1.6" fill="#fff" opacity="0.25"/><circle cx="85" cy="15" r="2.2" fill="#fff" opacity="0.43"/><circle cx="222" cy="104" r="1.0" fill="#fff" opacity="0.61"/><circle cx="359" cy="193" r="1.6" fill="#fff" opacity="0.79"/><circle cx="496" cy="282" r="2.2" fill="#fff" opacity="0.25"/><circle cx="33" cy="371" r="1.0" fill="#fff" opacity="0.43"/><circle cx="170" cy="30" r="1.6" fill="#fff" opacity="0.61"/><circle cx="307" cy="119" r="2.2" fill="#fff" opacity="0.79"/><circle cx="444" cy="208" r="1.0" fill="#fff" opacity="0.25"/><circle cx="581" cy="297" r="1.6" fill="#fff" opacity="0.43"/><circle cx="118" cy="386" r="2.2" fill="#fff" opacity="0.61"/><circle cx="255" cy="45" r="1.0" fill="#fff" opacity="0.79"/><circle cx="392" cy="134" r="1.6" fill="#fff" opacity="0.25"/><circle cx="529" cy="223" r="2.2" fill="#fff" opacity="0.43"/><circle cx="66" cy="312" r="1.0" fill="#fff" opacity="0.61"/><circle cx="203" cy="401" r="1.6" fill="#fff" opacity="0.79"/><circle cx="340" cy="60" r="2.2" fill="#fff" opacity="0.25"/><circle cx="477" cy="149" r="1.0" fill="#fff" opacity="0.43"/><circle cx="14" cy="238" r="1.6" fill="#fff" opacity="0.61"/><circle cx="151" cy="327" r="2.2" fill="#fff" opacity="0.79"/><circle cx="288" cy="416" r="1.0" fill="#fff" opacity="0.25"/><circle cx="425" cy="75" r="1.6" fill="#fff" opacity="0.43"/><circle cx="562" cy="164" r="2.2" fill="#fff" opacity="0.61"/><circle cx="99" cy="253" r="1.0" fill="#fff" opacity="0.79"/><circle cx="236" cy="342" r="1.6" fill="#fff" opacity="0.25"/><circle cx="373" cy="1" r="2.2" fill="#fff" opacity="0.43"/><circle cx="510" cy="90" r="1.0" fill="#fff" opacity="0.61"/><circle cx="47" cy="179" r="1.6" fill="#fff" opacity="0.79"/><circle cx="184" cy="268" r="2.2" fill="#fff" opacity="0.25"/><circle cx="321" cy="357" r="1.0" fill="#fff" opacity="0.43"/><circle cx="458" cy="16" r="1.6" fill="#fff" opacity="0.61"/><circle cx="595" cy="105" r="2.2" fill="#fff" opacity="0.79"/><circle cx="132" cy="194" r="1.0" fill="#fff" opacity="0.25"/><circle cx="269" cy="283" r="1.6" fill="#fff" opacity="0.43"/><circle cx="406" cy="372" r="2.2" fill="#fff" opacity="0.61"/><circle cx="543" cy="31" r="1.0" fill="#fff" opacity="0.79"/><circle cx="470" cy="130" r="42" fill="#EAF1FF"/><path d="M0 560 150 370 260 500 390 300 600 540V760H0Z" fill="#23387a"/><path d="M0 640 120 520 250 620 390 430 520 600 600 540V760H0Z" fill="#0066CC"/><path d="M0 700Q150 630 300 690T600 670V760H0Z" fill="#0b1330"/><g transform="translate(345 352) scale(2.800)" fill="#FFD45E"><path d="M2 3l14 4 14-4-6 15-6 3v5h6a2 2 0 010 4H8a2 2 0 010-4h6v-5l-6-3z"/></g></svg></aside></div>`;
   const remember = $('#remember');
   remember.onchange = () => {
     $('#privacy-note').textContent = remember.checked

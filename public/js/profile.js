@@ -106,7 +106,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
         <button type="button" class="pfp" id="pfp" aria-label="Change profile picture">${picture('big')}<span class="cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></span></button>
         <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p>
         <p class="muted"><span id="who-user">${username() ? '@' + esc(username()) : 'No username yet'}</span>${set().event ? ` <span class="pill event">${esc(set().event)}</span>` : ''}</p>
-        <p class="muted small">${[set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade), S.me.email].filter(Boolean).map(esc).join(' · ')}</p></div>
+        <p class="muted small">${[set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade), !S.me.guest && S.me.email].filter(Boolean).map(esc).join(' · ')}</p></div>
       </div>
       ${set().bio ? `<p class="bio">${esc(set().bio)}</p>` : ''}
     </div>
@@ -117,10 +117,10 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       <h2>Profile</h2>
       ${field('pname', 'Name', set().nick || '', 'maxlength="40" autocomplete="name"')}
       <p class="muted small">Filled in for you when you challenge a friend or join a chapter.</p>
-      ${field('puser', 'Username', username(), 'maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers, . or _"')}
+      ${S.me.guest ? '' : `${field('puser', 'Username', username(), 'maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers, . or _"')}
       <p class="muted small" id="puser-say" role="status">Nobody else can have the same one.</p>
       <label class="lbl">Email <input type="email" value="${esc(S.me.email)}" readonly></label>
-      <p class="muted small">Comes from the Google account you sign in with.</p>
+      <p class="muted small">Comes from the Google account you sign in with.</p>`}
       <p class="lbl">Profile Picture</p>
       <div class="row">${picture('')}<button type="button" class="btn small" id="pphoto">Upload a Photo</button>${set().photo ? '<button type="button" class="link" id="nophoto">Remove Photo</button>' : ''}</div>
       <label class="lbl">About You <textarea id="pbio" maxlength="160" rows="2">${esc(set().bio || '')}</textarea></label>
@@ -146,12 +146,12 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     $('#pevent').onchange = e => { save('event', e.target.value); again('#pevent'); };
     $('#pschool').onchange = e => { save('school', clean(e)); again('#pschool'); };
     $('#pbio').onchange = e => { save('bio', clean(e)); again('#pbio'); };
-    $('#puser').onchange = async e => {
+    if ($('#puser')) $('#puser').onchange = async e => {
       const email = S.me.email;
       try { const r = await api('POST', '/me/username', { username: e.target.value }); mine = { email, username: r.username }; again('#puser'); toast('Saved.'); }
       catch (x) { $('#puser-say').textContent = x.message; e.target.setAttribute('aria-invalid', 'true'); }
     };
-    if (mine?.email !== S.me.email) { const email = S.me.email; api('GET', '/me/username').then(r => { mine = { email, username: r.username }; if ($('#puser') && !$('#puser').value) { $('#puser').value = r.username; if (r.username) $('#who-user').textContent = '@' + r.username; } }).catch(() => {}); }
+    if (!S.me.guest && mine?.email !== S.me.email) { const email = S.me.email; api('GET', '/me/username').then(r => { mine = { email, username: r.username }; if ($('#puser') && !$('#puser').value) { $('#puser').value = r.username; if (r.username) $('#who-user').textContent = '@' + r.username; } }).catch(() => {}); }
     // The picker is made when asked for, so it only ever takes a picture.
     const choose = from => () => {
       const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
