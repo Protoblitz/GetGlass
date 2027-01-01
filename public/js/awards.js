@@ -94,7 +94,9 @@ const GLYPH = {
   moon: '<path d="M48 22a19 19 0 1 0 10 27 16 16 0 0 1-10-27z"/>', palette: '<path d="M40 22a18 18 0 1 0 0 36c5 0 3-6 6-8s12 2 12-9c0-11-8-19-18-19z"/><g fill="#555"><circle cx="31" cy="35" r="3"/><circle cx="41" cy="30" r="3"/><circle cx="50" cy="36" r="3"/><circle cx="31" cy="47" r="3"/></g>',
   d: letter('D'), s: letter('S'), i: letter('I'),
 };
-const HEX = 'M40 5 70 22.500V57.500L40 75 10 57.500V22.500Z', CREST = 'M40 9 66 18V42C66 59 54 68 40 74 26 68 14 59 14 42V18Z';
+const HEX = 'M40 5 70 22.500V57.500L40 75 10 57.500V22.500Z';
+// III: the site's glass as one outline, wide enough to hold the picture.
+const GOBLET = 'M2 2 40 15 78 2 66 52 45 62V68H35V62L14 52Z';
 const RIM = ['#c98a5b', '#dbe2ea', '#f5b820'];
 let drawn = 0;
 // tier 1 to 3 for ones that upgrade; 'once' and 'secret' have shapes of their own. A secret not found yet is only a question mark.
@@ -108,10 +110,11 @@ export function badge(glyph, light, dark, tier, locked = false) {
     const t = Math.max(0, tier - 1);
     frame = t === 0 ? `<circle cx="40" cy="40" r="29" ${fill} stroke="${RIM[0]}" stroke-width="4"/>`
       : t === 1 ? `<path d="${HEX}" ${fill} stroke="${RIM[1]}" stroke-width="4" stroke-linejoin="round"/>`
-      : `<g fill="${RIM[2]}">${[0, 1, 2, 3].map(i => `<ellipse cx="${7 + i * 3}" cy="${36 + i * 10}" rx="3.500" ry="7" transform="rotate(${-10 - i * 14} ${7 + i * 3} ${36 + i * 10})"/><ellipse cx="${73 - i * 3}" cy="${36 + i * 10}" rx="3.500" ry="7" transform="rotate(${10 + i * 14} ${73 - i * 3} ${36 + i * 10})"/>`).join('')}</g><path d="${CREST}" ${fill} stroke="${RIM[2]}" stroke-width="5" stroke-linejoin="round"/><path d="M28 12 31 0l6 7 3-9 3 9 6-7 3 12z" fill="${RIM[2]}"/>`;
-    plate = `<rect x="27" y="64" width="26" height="15" rx="7.500" fill="${RIM[t]}"/><text x="40" y="75.500" text-anchor="middle" font-size="11" font-weight="800" fill="#1d1d1f">${['I', 'II', 'III'][t]}</text>`;
+      : `<path d="${GOBLET}" ${fill} stroke="${RIM[2]}" stroke-width="4" stroke-linejoin="round"/>`;
+    const y = t === 2 ? 66 : 64; // on the glass the numeral is its base
+    plate = `<rect x="${t === 2 ? 21 : 27}" y="${y}" width="${t === 2 ? 38 : 26}" height="${t === 2 ? 13 : 15}" rx="${t === 2 ? 6.5 : 7.5}" fill="${RIM[t]}"/><text x="40" y="${y + (t === 2 ? 10.5 : 11.5)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1d1d1f">${['I', 'II', 'III'][t]}</text>`;
   }
-  const inside = tier === 'secret' && locked ? '<text x="40" y="52" text-anchor="middle" font-size="34" font-weight="800" fill="#8a8a92">?</text>' : `<g fill="#fff">${GLYPH[glyph]}</g>`;
+  const inside = tier === 'secret' && locked ? '<text x="40" y="52" text-anchor="middle" font-size="34" font-weight="800" fill="#8a8a92">?</text>' : `<g fill="#fff"${tier === 3 ? ' transform="translate(6 3) scale(.85)"' : ''}>${GLYPH[glyph]}</g>`;
   return `<svg class="aw${locked && tier !== 'secret' ? ' locked' : ''}" viewBox="-2 -4 84 85" aria-hidden="true">${defs}${frame}${inside}${plate}</svg>`;
 }
 
