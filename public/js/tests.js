@@ -77,11 +77,11 @@ export function makeTests(app) {
   const autoName = () => { const r = T.r; return `${r.source ? S.sources.get(r.source)?.name || 'Exam' : r.mix === 'custom' ? 'My mix' : mixes().find(m => m[0] === r.mix)[1]}, ${many(T.queue.length, 'question')}`; };
 
   // One tab, two modes, told apart by when the answers show.
-  function tabs(on) { return `<h1>${{ practice: 'Practice', test: 'Mock tests', roleplay: 'Roleplay' }[on] || 'Flashcards'}</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
+  function tabs(on) { return `<h1>${{ practice: 'Practice', test: 'Mock Tests', roleplay: 'Roleplay' }[on] || 'Flashcards'}</h1><div class="ways" role="group" aria-label="Mode">${[['practice', 'Learning<span> mode</span>', 'Answers as you go'], ['test', 'Test<span> mode</span>', 'Answers at the end'], ['roleplay', 'Roleplay', 'Plan and present'], ['skills', 'Flashcards', 'Every skill, most tested first']].map(([k, l, d]) => `<a href="#${k}" data-way="${k}" ${on === k ? 'aria-current="page"' : ''}><b>${l}</b><span>${d}</span></a>`).join('')}</div>`; }
 
   function view() {
     if (!app.questions().some(scorable)) {
-      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#today">Back to Home</a><a class="btn" href="#challenge">Challenge a friend</a></p></div></section>';
+      main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Test</h1><p class="lead">You need questions with answers first.</p><p class="row"><a class="btn primary" href="#today">Back to Home</a><a class="btn" href="#challenge">Challenge a Friend</a></p></div></section>';
       return;
     }
     if (!T) load({ ...lastRecipe(), picked: [], without: [], each: false }); else draft();
@@ -101,18 +101,18 @@ export function makeTests(app) {
     const levels = app.levelsHere(), sources = [...S.sources.values()].filter(s => qs.some(q => scorable(q) && (q.occurrences || []).some(o => o.sourceId === s.id))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const modes = Object.keys(MODES).filter(k => k !== 'adaptive' && (k === 'mixed' || k === r.mode || pool({ ...r, exam: [], source: '', mode: k }).length));
     $('#maker').innerHTML = `
-    ${T.id ? '<div class="row between headrow"><h1>Edit test</h1><button class="link" id="fresh">New test</button></div>' : tabs('test')}
+    ${T.id ? '<div class="row between headrow"><h1>Edit Test</h1><button class="link" id="fresh">New Test</button></div>' : tabs('test')}
     ${T.id ? '' : shelf()}
-    ${T.id ? '' : `${exams()}<div class="test"><div><b>Exam day</b><span>A full timed test with no Exit button</span></div><p><button class="btn small" id="examday">Start</button></p></div><h2 class="build">Build your own</h2>${friendRow()}`}
+    ${T.id ? '' : `${exams()}<div class="test"><div><b>Exam Day</b><span>A full timed test with no Exit button</span></div><p><button class="btn small" id="examday">Start</button></p></div><h2 class="build">Build Your Own</h2>${friendRow()}`}
     ${group('Pick from', `<div class="chips">${modes.map(k => chip('mode', k, MODES[k][0], r.mode === k)).join('')}</div>`)}
     ${group('Difficulty <span class="muted small">(estimated)</span>', `<div class="chips">${chip('diff', '', 'Any', !r.split)}${DIFFICULTIES.map(d => chip('diff', d, DIFF[d], r.split?.[d])).join('')}</div>${DIFFICULTIES.filter(d => r.split?.[d]).length > 1 ? `<div class="tset three">${DIFFICULTIES.map(d => `<div><span>${DIFF[d]}</span>${num('split', d, r.split[d], DIFF[d])}</div>`).join('')}</div>` : ''}`)}
-    ${levels.length > 1 ? group('Exam level', `<div class="chips">${chip('exam', '', 'Any', !r.exam.length)}${levels.map(l => chip('exam', l, levelName(l), r.exam.includes(l))).join('')}</div>`) : ''}
+    ${levels.length > 1 ? group('Exam Level', `<div class="chips">${chip('exam', '', 'Any', !r.exam.length)}${levels.map(l => chip('exam', l, levelName(l), r.exam.includes(l))).join('')}</div>`) : ''}
     ${group('How many', `<div class="chips">${num('n', '', r.n, 'Number of questions')}${SIZES.map(n => chip('n', n, n, r.n === n)).join('')}</div>`)}
     ${group('Time limit', `<div class="chips"><span class="with">${num('minutes', '', r.minutes, 'Minutes')} minutes</span>${chip('minutes', 'pace', 'Exam pace', T.tie === 'pace')}${chip('minutes', 'each', '1 minute each', T.tie === 'each')}${chip('minutes', 0, 'None', !r.minutes)}</div><p class="muted small">Exam pace is 60 minutes for 100 questions. The real limit isn't confirmed, so ask your advisor. Leaving a test stops its clock, and the result says for how long.</p>`)}
     ${r.each ? group('Show answers', `<div class="chips">${chip('each', '', 'At the end', !r.each)}${chip('each', '1', 'After each question', r.each)}</div>`) : ''}
     ${sources.length ? group('Just one exam', `<select id="tsrc" aria-label="Just one exam"><option value="">All my exams</option>${sources.map(s => `<option value="${esc(s.id)}" ${r.source === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`) : ''}
     ${group('Topics', `<div class="chips">${mixes().map(([k, l]) => chip('mix', k, l, r.mix === k)).join('')}</div>
-      <details class="fold" data-fold="topicsOpen" ${T.topicsOpen ? 'open' : ''}><summary>Set each topic</summary><div class="tset">${topics.map(t => `<div><span>${esc(topicName(t))}<small>${have.get(t) || 0} available</small></span>${num('topic', t, plan[t] || 0, topicName(t))}</div>`).join('')}</div></details>`)}
+      <details class="fold" data-fold="topicsOpen" ${T.topicsOpen ? 'open' : ''}><summary>Set Each Topic</summary><div class="tset">${topics.map(t => `<div><span>${esc(topicName(t))}<small>${have.get(t) || 0} available</small></span>${num('topic', t, plan[t] || 0, topicName(t))}</div>`).join('')}</div></details>`)}
     <details class="fold" data-fold="see" ${T.see ? 'open' : ''}><summary>See, swap or add questions${r.picked.length ? `<small>${r.picked.length} chosen by you</small>` : ''}</summary><div id="seen"></div></details>
     <p class="note" id="tshort" hidden></p>
     <div class="gobar" id="tgo"></div>`;
@@ -173,7 +173,7 @@ export function makeTests(app) {
       return;
     }
     if (!$('#tstart')) {
-      bar.innerHTML = '<span aria-live="polite"></span><button class="btn" id="tsave">Save</button><button class="btn primary" id="tstart">Start test</button>';
+      bar.innerHTML = '<span aria-live="polite"></span><button class="btn" id="tsave">Save</button><button class="btn primary" id="tstart">Start Test</button>';
       $('#tsave').onclick = () => { T.naming = true; bar.innerHTML = ''; patch(); };
       $('#tstart').onclick = () => { remember(); start({ queue: T.queue, r: T.r, name: T.name || autoName(), testId: T.id }); };
     }
@@ -195,7 +195,7 @@ export function makeTests(app) {
     box.innerHTML = `
       <div class="row"><input id="tfind" type="search" placeholder="Search to add a question" aria-label="Search to add a question" value="${esc(T.find)}"></div>
       <ul class="picks" id="found"></ul>
-      <p class="row"><button class="link" id="again">Shuffle again</button>${r.picked.length || r.without.length ? '<button class="link" id="undo">Undo my changes</button>' : ''}</p>
+      <p class="row"><button class="link" id="again">Shuffle Again</button>${r.picked.length || r.without.length ? '<button class="link" id="undo">Undo My Changes</button>' : ''}</p>
       <ol class="picks">${order.map(id => row(S.questions.get(id), `<button class="link" data-swap="${esc(id)}">Swap</button><button class="link" data-drop="${esc(id)}">Remove</button>`, mine.has(id))).join('')}</ol>`;
     const redo = () => { const y = scrollY; patch(); drawSeen(); scrollTo(0, y); };
     const grow = (id, by) => { r.n = Math.max(1, r.n + by); if (r.mix === 'custom') { const t = S.questions.get(id).ia || NO_TOPIC; r.topics = { ...r.topics, [t]: Math.max(0, (r.topics[t] || 0) + by) }; T.base = r.topics; } if (r.split) { const d = difficulty(S.questions.get(id), app.ratings()); if (d) r.split = { ...r.split, [d]: Math.max(0, r.split[d] + by) }; T.splitBase = r.split; } };
@@ -224,9 +224,9 @@ export function makeTests(app) {
     const ids = new Set(saved().map(t => t.id)), open = waiting(), old = past().filter(s => !ids.has(s.testId)).slice(0, 10), mine = saved();
     const tries = id => past().filter(s => s.testId === id).map(s => scoreOf(s).pct);
     const about = t => { const p = tries(t.id); return [many(t.queue.filter(id => S.questions.has(id)).length, 'question'), t.r.minutes && `${t.r.minutes} min`, p.length && `last ${p[0]}%`, p.length > 1 && `best ${Math.max(...p)}%`].filter(Boolean).join(', '); };
-    return `${open.map(s => `<div class="test now"><div><b>${esc(s.label)}</b><span>${Object.values(s.marks).filter(m => m.choice).length} of ${s.queue.length} answered${s.limit ? `, ${clock(s.limit - (s.used || 0))} left` : ''}</span></div><p><button class="btn small primary" data-resume="${esc(s.id)}">Resume</button><button class="link" data-end="${esc(s.id)}">Hand in</button></p></div>`).join('')}
-    ${mine.length ? `<details class="fold" open><summary>Saved tests<small>${mine.length}</small></summary>${mine.map(t => `<div class="test"><div><b>${esc(t.name)}</b><span>${about(t)}</span></div><p><button class="btn small" data-same="${esc(t.id)}">Start</button><button class="link" data-new="${esc(t.id)}">New questions</button><button class="link" data-edit="${esc(t.id)}">Edit</button><button class="link" data-del="${esc(t.id)}">Delete</button></p></div>`).join('')}</details>` : ''}
-    ${old.length ? `<details class="fold"><summary>Past tests<small>${old.length}</small></summary>${old.map(s => `<div class="test"><div><b>${esc(s.label)}</b><span>${app.fmtDate(s.endedAt)}, ${scoreOf(s).k} of ${scoreOf(s).of} right</span></div><p><button class="link" data-look="${esc(s.id)}">See results</button></p></div>`).join('')}</details>` : ''}`;
+    return `${open.map(s => `<div class="test now"><div><b>${esc(s.label)}</b><span>${Object.values(s.marks).filter(m => m.choice).length} of ${s.queue.length} answered${s.limit ? `, ${clock(s.limit - (s.used || 0))} left` : ''}</span></div><p><button class="btn small primary" data-resume="${esc(s.id)}">Resume</button><button class="link" data-end="${esc(s.id)}">Hand In</button></p></div>`).join('')}
+    ${mine.length ? `<details class="fold" open><summary>Saved Tests<small>${mine.length}</small></summary>${mine.map(t => `<div class="test"><div><b>${esc(t.name)}</b><span>${about(t)}</span></div><p><button class="btn small" data-same="${esc(t.id)}">Start</button><button class="link" data-new="${esc(t.id)}">New Questions</button><button class="link" data-edit="${esc(t.id)}">Edit</button><button class="link" data-del="${esc(t.id)}">Delete</button></p></div>`).join('')}</details>` : ''}
+    ${old.length ? `<details class="fold"><summary>Past Tests<small>${old.length}</small></summary>${old.map(s => `<div class="test"><div><b>${esc(s.label)}</b><span>${app.fmtDate(s.endedAt)}, ${scoreOf(s).k} of ${scoreOf(s).of} right</span></div><p><button class="link" data-look="${esc(s.id)}">See Results</button></p></div>`).join('')}</details>` : ''}`;
   }
   // The real thing in one tap: as many questions as the exam has, its topic mix and its clock. Questions not seen yet come first.
   const MOCK = 'Mock exam', mock = () => ({ ...BLANK, mix: app.level(), n: COMPETITION.examItems, minutes: paceFor(COMPETITION.examItems) });
@@ -240,9 +240,9 @@ export function makeTests(app) {
   function exams() {
     lv ||= app.level(); const list = examsAt([...S.sources.values()], app.questions(), app.sessions(), lv), first = pickExams(list), rest = list.filter(e => !first.includes(e));
     if (!examsAt([...S.sources.values()], app.questions(), app.sessions(), app.level()).length && !list.length) return '';
-    const line = e => `<div class="test"><div><b>${esc(e.name)}</b><span>${e.best === null ? e.fresh === e.n ? 'All new to you' : `${e.fresh} of ${e.n} new to you` : `Taken, best ${e.best}%`}</span></div><p><button class="btn small${e === first[0] ? ' primary' : ''}" data-exam="${esc(e.id)}" data-n="${e.n}">Full, ${paceFor(e.n)} min</button><button class="btn small" data-exam="${esc(e.id)}" data-n="50">50</button><button class="btn small" data-exam="${esc(e.id)}" data-n="25">25</button></p></div>`;
-    return `<section class="exams"><h2>Recommended exams</h2><div class="chips" role="group" aria-label="Exam level">${Object.keys(BLUEPRINTS[ACTIVE_BLUEPRINT].levels).map(l => `<button type="button" class="chip" data-lv="${l}" aria-pressed="${l === lv}">${levelName(l)}</button>`).join('')}</div>
-      ${lv === app.level() ? mockRow() : ''}${first.map(line).join('') || '<p class="muted">No exams at this level yet.</p>'}${rest.length ? `<details class="fold" id="moreex" ${more ? 'open' : ''}><summary>More ${esc(levelName(lv))} exams<small>${rest.length}</small></summary>${rest.map(line).join('')}</details>` : ''}</section>`;
+    const line = e => `<div class="test"><div><b>${esc(e.name)}</b><span>${e.best === null ? e.fresh === e.n ? 'All new to you' : `${e.fresh} of ${e.n} new to you` : `Taken, best ${e.best}%`}</span></div><p><button class="btn small${e === first[0] ? ' primary' : ''}" data-exam="${esc(e.id)}" data-n="${e.n}">Full, ${paceFor(e.n)} Min</button><button class="btn small" data-exam="${esc(e.id)}" data-n="50">50</button><button class="btn small" data-exam="${esc(e.id)}" data-n="25">25</button></p></div>`;
+    return `<section class="exams"><h2>Recommended Exams</h2><div class="chips" role="group" aria-label="Exam Level">${Object.keys(BLUEPRINTS[ACTIVE_BLUEPRINT].levels).map(l => `<button type="button" class="chip" data-lv="${l}" aria-pressed="${l === lv}">${levelName(l)}</button>`).join('')}</div>
+      ${lv === app.level() ? mockRow() : ''}${first.map(line).join('') || '<p class="muted">No exams at this level yet.</p>'}${rest.length ? `<details class="fold" id="moreex" ${more ? 'open' : ''}><summary>More ${esc(levelName(lv))} Exams<small>${rest.length}</small></summary>${rest.map(line).join('')}</details>` : ''}</section>`;
   }
   function takeExam(id, n) {
     const src = S.sources.get(id), base = { ...BLANK, source: id, n, minutes: paceFor(n) }, make = r => buildTest(app.questions(), app.sessions(), r, { ratings: app.ratings() }).queue;
@@ -251,7 +251,7 @@ export function makeTests(app) {
     if (queue.length < n) queue = make(r);
     start({ queue, r: { ...r, n: queue.length, minutes: paceFor(queue.length) }, name: n <= 50 ? `${src.name}, ${queue.length} questions` : src.name });
   }
-  const friendRow = () => '<div class="test"><div><b>Challenge a friend</b><span>Ten questions, the same for both of you</span></div><p><a class="btn small" href="#challenge">Open</a></p></div>';
+  const friendRow = () => '<div class="test"><div><b>Challenge a Friend</b><span>Ten questions, the same for both of you</span></div><p><a class="btn small" href="#challenge">Open</a></p></div>';
   function bindShelf() {
     if ($('#mock')) $('#mock').onclick = () => { const queue = mockQueue(); start({ queue, r: { ...mock(), n: queue.length, minutes: paceFor(queue.length) }, name: MOCK }); };
     all('#maker [data-lv]').forEach(b => b.onclick = () => { lv = b.dataset.lv; draw(); all('#maker [data-lv]').find(x => x.dataset.lv === lv)?.focus({ preventScroll: true }); });
@@ -314,11 +314,11 @@ export function makeTests(app) {
     const at = `${s.idx + 1} of ${s.queue.length}`;
     main.innerHTML = `
     <section class="study taking ${S.hideNums ? 'shut' : ''}">
-      ${app.numsPanel(nums, 'Questions in this test', P.check ? '' : '<button class="btn small" id="done">Finish test</button>')}
+      ${app.numsPanel(nums, 'Questions in this test', P.check ? '' : '<button class="btn small" id="done">Finish Test</button>')}
       <div class="q">
         <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button>`}</div>
-        ${P.check ? `<h1 class="check" tabindex="-1">Hand it in?</h1><p class="lead">${[blank ? `${many(blank, 'question')} ${blank === 1 ? 'is' : 'are'} blank` : 'Every question is answered', flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} flagged` : ''].filter(Boolean).join(', and ')}.</p>
-        <div class="act"><button class="guess" id="back">Keep working</button>${blank ? '<button class="guess" id="first">Go to the first blank</button>' : ''}<button class="btn primary" id="hand">Hand in</button></div>` : `
+        ${P.check ? `<h1 class="check" tabindex="-1">Hand It In?</h1><p class="lead">${[blank ? `${many(blank, 'question')} ${blank === 1 ? 'is' : 'are'} blank` : 'Every question is answered', flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} flagged` : ''].filter(Boolean).join(', and ')}.</p>
+        <div class="act"><button class="guess" id="back">Keep Working</button>${blank ? '<button class="guess" id="first">Go to the First Blank</button>' : ''}<button class="btn primary" id="hand">Hand In</button></div>` : `
         ${app.keyNote(q)}<h1 class="stem" tabindex="-1">${esc(q.stem)}</h1>
         <div class="choices">${shownChoices(q, s.id).map((c, i) => { const on = s.marks[id]?.choice === c.key; const off = app.crossed(s, id).includes(c.key); return `<div class="opt1"><button class="choice ${on ? 'picked' : ''}${off ? ' off' : ''}" data-k="${esc(c.key)}" aria-pressed="${on}">${app.letter(i)}<span>${esc(c.text)}</span></button>${app.outBtn(c, off)}</div>`; }).join('')}</div>
         <div class="act">${s.idx ? '<button class="guess" id="back">Back</button>' : ''}<button class="btn primary" id="next">${last ? 'Finish' : 'Next'}</button></div>`}
@@ -381,16 +381,16 @@ export function makeTests(app) {
     const isSaved = s.testId && S.meta[s.testId];
     main.innerHTML = `
     <section class="band"><div class="wrap narrow">
-      <h1>${k} of ${of} right</h1>
+      <h1>${k} of ${of} Right</h1>
       <p class="lead">${[`${pct}%`, mins ? `${many(mins, 'minute')}${s.limit ? ` of ${s.limit / 60000}` : ''}` : '', blank ? `${blank} left blank` : ''].filter(Boolean).join(', ')}</p>
       ${out ? `<p class="muted">${app.leftOut(out)}</p>` : ''}
       ${at >= 5000 ? `<p class="muted">The clock was stopped for ${at < 60000 ? many(Math.round(at / 1000), 'second') : at < 5400000 ? many(Math.round(at / 60000), 'minute') : at < 172800000 ? many(Math.round(at / 3600000), 'hour') : many(Math.round(at / 86400000), 'day')} while you were away from this test.</p>` : ''}
-      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice what you missed</button>' : ''}${early ? '<button class="btn" id="more">Keep going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New questions</button>${isSaved ? '' : '<button class="btn" id="save">Save test</button>'}<a class="btn" href="#test" id="home">Done</a></p>
-      <h2>By topic</h2>${bars(topics)}
+      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice What You Missed</button>' : ''}${early ? '<button class="btn" id="more">Keep Going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New Questions</button>${isSaved ? '' : '<button class="btn" id="save">Save Test</button>'}<a class="btn" href="#test" id="home">Done</a></p>
+      <h2>By Topic</h2>${bars(topics)}
       ${paceHTML(s)}
-      ${diffs.length > 1 ? `<h2>By difficulty</h2>${bars(diffs)}` : ''}
-      ${missed.length ? `<h2>What you missed</h2><ul class="missed">${missed.map(item).join('')}</ul>` : ''}
-      ${right.length ? `<details class="fold"><summary>What you got right<small>${right.length}</small></summary><ul class="missed">${right.map(item).join('')}</ul></details>` : ''}
+      ${diffs.length > 1 ? `<h2>By Difficulty</h2>${bars(diffs)}` : ''}
+      ${missed.length ? `<h2>What You Missed</h2><ul class="missed">${missed.map(item).join('')}</ul>` : ''}
+      ${right.length ? `<details class="fold"><summary>What You Got Right<small>${right.length}</small></summary><ul class="missed">${right.map(item).join('')}</ul></details>` : ''}
     </div></section>`;
     const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
     on('#fix', () => app.startSession({ mode: 'mixed', n: missed.length, only: new Set(missed.map(q => q.id)), label: 'Missed on a test' }));
@@ -407,7 +407,7 @@ export function makeTests(app) {
   function paceHTML(s) {
     const p = pacing(s), r = switches(s, S.questions), n = r.helped + r.hurt + r.same; if (!p && !n) return '';
     return `<h2>${p ? 'Pacing' : 'Changed answers'}</h2>${p ? `<p>You usually took ${long(p.usual)} a question.${p.rush ? ` You sped up at the end: ${long(p.rush.ms)} each on the last ${p.rush.n}, with ${p.rush.right} right.` : ''}</p>` : ''}${n ? `<p>${said(r)}</p>` : ''}
-      ${p?.slow.length ? `<details class="fold"><summary>Slowest questions<small>${p.slow.length}</small></summary><ul class="missed">${p.slow.map(i => `<li>${esc(S.questions.get(i.qid)?.stem || 'A question that was removed')}<br><span class="muted small">${clock(i.ms)}, ${i.correct ? 'right' : 'wrong'}</span></li>`).join('')}</ul></details>` : ''}`;
+      ${p?.slow.length ? `<details class="fold"><summary>Slowest Questions<small>${p.slow.length}</small></summary><ul class="missed">${p.slow.map(i => `<li>${esc(S.questions.get(i.qid)?.stem || 'A question that was removed')}<br><span class="muted small">${clock(i.ms)}, ${i.correct ? 'right' : 'wrong'}</span></li>`).join('')}</ul></details>` : ''}`;
   }
   // The same over every test, for Progress, once there are enough to mean something.
   function switched() {

@@ -115,7 +115,7 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .dash{container-type:inline-size}.now{position:relative}
 .cup{position:absolute;right:0;top:0;width:200px;margin:0;text-align:center}.glass{display:block;width:100%}.cup figcaption{margin-top:10px;color:var(--mute);font-size:13px;line-height:1.4}.cup b{display:block;color:var(--ink);font-size:18px}
 @media(min-width:700px){.now:has(>.cup){min-height:270px}.now:has(>.cup)>:not(.cup){max-width:calc(100% - 232px)}}
-.incl{list-style:none;margin:0;padding:0}.incl li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:52px;padding:6px 0;border-top:1px solid var(--line)}.incl label{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-height:var(--tap);cursor:pointer}.incl label span{font-size:14px}.incl input{width:18px;height:18px;accent-color:var(--acc)}.incl.norate .chips{display:none}.inplan{border-top:1px solid var(--line);margin:0;padding-top:12px}.empty-g{fill:var(--track);stroke:var(--track)}.full-g{fill:var(--acc);stroke:var(--acc)}
+.incl{list-style:none;margin:0;padding:0}.incl li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:52px;padding:6px 0;border-top:1px solid var(--line)}.incl label{display:flex;align-items:center;gap:10px;flex:1 1 220px;min-height:var(--tap);cursor:pointer}.incl label span{font-size:14px}.incl input{width:18px;height:18px;accent-color:var(--acc)}.incl.norate .chips{display:none}.inplan{border-top:1px solid var(--line);margin:0;padding-top:12px}.empty-g{fill:var(--track);stroke:var(--track)}.full-g{fill:light-dark(#0066CC,#4DA3FF);stroke:light-dark(#0066CC,#4DA3FF)}
 .now h1{margin:0 0 14px}.props{margin:0 0 22px;max-width:560px}.props div{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;min-height:34px;gap:8px}.props dt{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px}.props dt svg.i{width:17px;height:17px;stroke-width:1.7}.props dd{margin:0}.props .with{display:flex;color:inherit}
 .now .list,.now .opts{max-width:640px}.step1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:22px}.step1 span{color:var(--mute)}.skip{margin:12px 0 0}
 .now .list b{white-space:nowrap}.now .list span{flex:0 1 auto}.goal{flex:1;max-width:180px;height:6px;border-radius:3px;background:var(--track);overflow:hidden}.goal i{display:block;height:100%;background:var(--acc)}
@@ -392,6 +392,11 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 :root[data-calm] *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 .avatar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--on);font-size:14px;font-weight:600;line-height:1}
 .avatar.big{width:72px;height:72px;font-size:32px}img.avatar{object-fit:cover}.avatar{flex:none}
+.avatar svg{width:64%;height:64%;fill:currentColor;stroke:currentColor}
+.avatar svg path:not(:first-child),.avatar svg rect{stroke:none}
+.past{list-style:none;margin:0 0 24px;padding:0}.past li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.past li>span{flex:1 1 220px;display:flex;flex-direction:column}.past small{color:var(--mute)}
+.keylist{list-style:none;margin:0;padding:0;max-width:420px}.keylist li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--line)}.keylist .btn{min-width:120px}.keylist em{color:var(--mute);font-style:normal}
+@media(hover:none) and (pointer:coarse){.panel.keys{display:none}}
 .card{margin-bottom:18px}.card:has(>.who){min-height:0;padding:8px 0 0}.card .who{margin:12px 0}.card .bio,.bio{margin:0 0 6px;overflow-wrap:anywhere}
 #pbio{width:100%;box-sizing:border-box;resize:vertical}
 .who{display:flex;gap:18px;align-items:center;margin:4px 0 18px}.who p{margin:0;overflow-wrap:anywhere}.who .name{font-size:28px;font-weight:700;line-height:1.2}
@@ -412,7 +417,7 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .w .list li:first-child{border-top:0}.w .opts{max-width:none}
 .w-glass{justify-content:center}
 .board:not(.editing) .w-today{padding-left:0;background:none;border:0}
-.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.w.dragging{opacity:.85;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
+.board.editing .w{border:1px dashed var(--acc)}.board.editing .wbody{opacity:.55;pointer-events:none}.w.dragging{z-index:20;opacity:.92;border-style:solid!important;box-shadow:0 8px 28px rgb(0 0 0/.35)}
 .tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin-bottom:8px}.tools button{min-width:32px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font-size:13px;cursor:pointer}.tools .grab{cursor:grab;touch-action:none;font-weight:600;text-align:left}.tools.nudges{justify-content:flex-start;gap:4px}
 .people{list-style:none;margin:12px 0 0;padding:0}.people li{border-top:1px solid var(--line)}.people li.muted{padding:14px 0}.people a{display:flex;align-items:center;gap:12px;min-height:60px;text-decoration:none;color:var(--ink)}.people a:hover{background:var(--on-nav)}.people .avatar{width:40px;height:40px;font-size:18px}.people span:not(.avatar){display:flex;flex-direction:column;flex:1;min-width:0}.people small,.people em{color:var(--mute);font-size:13px;font-style:normal}#pfind{width:100%;box-sizing:border-box;margin-top:14px}
 #mine .switch{border:0;padding:0;margin:0}.people a{width:100%}.people em{margin-left:auto}#who .who h1{margin:0}#who .bio{margin:0 0 16px}
@@ -444,7 +449,6 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 #main>.band:has(+#study){padding-bottom:0}#study{padding-top:0}
 .assign :is(input,select){max-width:none}
 .assign{display:grid;grid-template-columns:110px minmax(0,1fr) 170px;gap:12px}.assign :is(input,select){width:100%;box-sizing:border-box}@media(max-width:600px){.assign{grid-template-columns:1fr}}
-:root[data-glass=gold] .full-g{fill:#d4a017;stroke:#d4a017}:root[data-glass=green] .full-g{fill:#2f9e5b;stroke:#2f9e5b}:root[data-glass=purple] .full-g{fill:#8b5cf6;stroke:#8b5cf6}:root[data-glass=pink] .full-g{fill:#d9468f;stroke:#d9468f}
 :root[data-font=readable] body{font-family:Verdana,Tahoma,sans-serif;letter-spacing:.02em;word-spacing:.06em}:root[data-contrast=high]{--mute:var(--ink);--line:var(--mute)}
 :root[data-focus] body.studying :is(.side,.nums,.show,.mix,.study .line){display:none!important}
 </style>
@@ -461,21 +465,22 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
       <a href="#plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg>Plan</a>
       <p class="grp">Practice</p>
       <a href="#practice"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5l3.5 3.5-11 11zM14 6.5 17.5 10"/></svg>Practice</a>
-      <a href="#test"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 2h6"/></svg>Mock tests</a>
-      <a href="#skills"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13v12H7zM4 16V4h13"/></svg>Flashcards</a>
+      <a href="#test"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 2h6"/></svg>Mock Tests</a>
       <a href="#roleplay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Roleplay</a>
+      <a href="#skills"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13v12H7zM4 16V4h13"/></svg>Flashcards</a>
       <p class="grp">Review</p>
       <a href="#bank"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Questions</a>
       <a href="#progress"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></svg>Progress</a>
       <a href="#mistakes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v5M12 17.5h.01"/></svg>Mistakes</a>
+      <a href="#history"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4l3 2"/></svg>History</a>
       <p class="grp">Team</p>
       <a href="#who"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM12 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M7.5 17c.8-2 2.5-3 4.5-3s3.700 1 4.500 3"/></svg>People</a>
       <a href="#chapter"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 19.5c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.6 3.5 5.1"/></svg>Chapter</a>
-      <a class="gi" href="#signin"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg>Sign in</a>
+      <a class="gi" href="#signin"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4"/></svg>Sign In</a>
     </nav>
     <div class="side">
       <span id="store-kind" class="pill" role="status" hidden></span>
-      <button id="update" title="Get the new version. Your place is kept." hidden>Update ready</button>
+      <button id="update" title="Get the new version. Your place is kept." hidden>Update Ready</button>
       <a href="#data" id="gear" title="Profile and account" aria-label="Profile and account"><svg class="i" viewBox="-1 -1 26 26" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></a>
       <button id="theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><path class="sun" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5V4.5M12 19.5V21.5M2.5 12H4.5M19.5 12H21.5M5.3 5.3 6.7 6.7M17.3 17.3 18.7 18.7M5.3 18.7 6.7 17.3M17.3 6.7 18.7 5.3"/></svg></button>
       <button id="slim"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14M16 9.5 13.5 12l2.5 2.5"/></svg></button>

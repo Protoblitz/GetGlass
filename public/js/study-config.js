@@ -20,6 +20,6 @@ export const STUDY = {
   k: 0.4, kFade: 0.05, kMin: 0.05,
   start: { easy: -1.2, medium: 0, hard: 1.2 }, // where the difficulty estimates begin; not rated counts as medium
   // The study plan (plan-model.js). A weekend day carries this many weekdays' work. Reviews can go up to the floor
-  // when few new ones are left, and set is how many questions "Keep going" lines up at a time.
+  // when few new ones are left, and set is how many questions "Keep Going" lines up at a time.
   plan: { weekend: 2, reviewFloor: 15, set: 20 },
 };

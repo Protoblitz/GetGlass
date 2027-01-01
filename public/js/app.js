@@ -19,7 +19,8 @@ import { makeMistakes, warmup, WARM } from './mistakes.js';
 import { makeTopics } from './topics.js';
 import { makeGoal } from './goal.js';
 import { streak } from './streak.js';
-import { makeProfile, applyLook, startPage } from './profile.js';
+import { makeProfile, applyLook } from './profile.js';
+import { makeHistory } from './history.js';
 import { makeBoard } from './board.js';
 import { flame, tier, burst } from './flair.js';
 import { measure } from './awards.js';
@@ -65,7 +66,7 @@ const ICON = {
 };
 const EXPL_PROV = { source: 'Explanation from exam', user: 'Your note', 'original-demo': 'Written for this site', unofficial: 'Unofficial explanation' };
 const IA_PROV = { source: 'from file', 'pi-code': 'from its PI code', predicted: 'estimate', user: 'set by you' };
-const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard', none: 'Not rated' };
+const DIFF = { easy: 'Easy', medium: 'Medium', hard: 'Hard', none: 'Not Rated' };
 const LEVEL_NAME = { State: 'Association' }; // the exams in the bank say State
 const rerate = () => { ({ ratings: RATINGS, moved: MOVED } = adjustRatings(questions(), sessions(), BASE)); };
 const ratedBy = q => { const m = MOVED.get(q.fp); return q.difficulty ? 'set by you' : m ? `the unofficial rating was ${DIFF[m.from].toLowerCase()}, but you got ${m.k} of ${m.n} like it right on the first try` : 'unofficial rating'; };
@@ -80,12 +81,12 @@ const diffOptions = (list, cur) => { const n = {}; for (const q of list) { const
   return `<option value="">Any difficulty</option>${[...DIFFICULTIES, 'none'].filter(d => n[d]).map(d => `<option value="${d}" ${cur === d ? 'selected' : ''}>${DIFF[d]} (${n[d]})</option>`).join('')}`; };
 const levelOptions = cur => `<option value="">Any exam level</option>${levelsHere().map(l => `<option value="${esc(l)}" ${cur === l ? 'selected' : ''}>${esc(LEVEL_NAME[l] || l)}</option>`).join('')}`;
 const MODES = {
-  adaptive: ['Smart pick', 'Reviews that are due, plus new ones on your weak topics that count most on your exam. Exams at your level come first.'],
+  adaptive: ['Smart Pick', 'Reviews that are due, plus new ones on your weak topics that count most on your exam. Exams at your level come first.'],
   mixed: ['Random', "Any question, shuffled. New ones come first, starting with exams at your level."],
-  new: ['New to me', "Only ones you've never seen, starting with exams at your level."],
+  new: ['New to Me', "Only ones you've never seen, starting with exams at your level."],
   missed: ['Missed', 'Ones you got wrong last time.'],
-  unsure: ['Not sure', "Ones you guessed or weren't sure about last time."],
-  due: ['Due for review', "Ones you missed, guessed on or haven't seen for a while."],
+  unsure: ['Not Sure', "Ones you guessed or weren't sure about last time."],
+  due: ['Due for Review', "Ones you missed, guessed on or haven't seen for a while."],
   flagged: ['Flagged', 'Ones you flagged to come back to.'],
 };
 // A choice of questions in a few words, such as "Random · Pricing · Hard". Older sets saved one topic as plain text.
@@ -146,7 +147,7 @@ function lockedPage() {
   document.body.replaceChildren();
   const p = document.createElement('p'), retry = document.createElement('button');
   p.textContent = 'Your work is hidden. Connect to the internet to finish signing out.';
-  retry.textContent = 'Try again';
+  retry.textContent = 'Try Again';
   retry.onclick = () => location.reload();
   document.body.append(p, retry);
   addEventListener('online', () => location.reload(), { once: true });
@@ -332,7 +333,7 @@ async function clearCopy(email) {
   } catch (e) {
     const message = document.createElement('p'), retry = document.createElement('button');
     message.textContent = 'Saved work may still be on this device. ' + e.message;
-    retry.textContent = 'Try clearing again';
+    retry.textContent = 'Try Clearing Again';
     retry.onclick = () => clearCopy(email);
     document.body.append(message, retry);
   }
@@ -367,10 +368,9 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, pairs: () => PAIRS_PAGE.view(), who: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { today: viewToday, history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), who: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
 function route() {
   if (!S.loaded || leaving) return;
-  if (!location.hash && !S.me.guest && startPage(S.meta.settings) !== 'today') history.replaceState(null, '', location.search + '#' + startPage(S.meta.settings));
   applyLook(S.meta.settings);
   let name = (location.hash || '#today').slice(1);
   if (name.startsWith('who/')) { SOCIAL.open(name.slice(4)); name = 'who'; } else if (name === 'who') SOCIAL.open('');
@@ -390,7 +390,7 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { reports: ['data', 'Profile', 'Reports'], pairs: ['skills', 'Flashcards', 'Confusing pairs'], cards: ['skills', 'Flashcards', 'Key terms'], challenge: ['test', 'Mock tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
+const CRUMBS = { reports: ['data', 'Profile', 'Reports'], pairs: ['skills', 'Flashcards', 'Confusing Pairs'], cards: ['skills', 'Flashcards', 'Key Terms'], challenge: ['test', 'Mock Tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'data' ? 'Profile' : tab === 'who' ? 'People' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
@@ -423,7 +423,7 @@ function note() {
   if (doc) { const t = localISO(); S.meta.glasses = doc; saveMeta(doc); if (doc.log[t]?.done && !was?.log?.[t]?.done) toast("That's today done."); burst(); }
   return { p };
 }
-addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); if (location.hash !== '#plan') PLANNER.discard(); route(); });
+addEventListener('hashchange', () => { S.mixing = false; window.scrollTo(0, 0); if (location.hash !== '#plan') PLANNER.discard(); route(); if (!matchMedia('(prefers-reduced-motion:reduce)').matches) main.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
 
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The plan sets each day's goal. A streak only asks that you show up: ten answers, or a finished plan day. A day off asks nothing.
@@ -470,9 +470,9 @@ function viewToday() {
   const c = bankCounts();
   if (!c.scorable) {
     main.innerHTML = `<section class="band today"><div class="wrap dash"><div class="now">${glass(0)}
-      <h1>Try a practice set</h1>
+      <h1>Try a Practice Set</h1>
       <p class="lead">Connect to the internet to load the full question bank.</p>
-      <button class="btn primary" id="sample">Try 20 sample questions</button></div></div></section>`;
+      <button class="btn primary" id="sample">Try 20 Sample Questions</button></div></div></section>`;
     if ($('#sample')) $('#sample').onclick = () => trySamples(20);
     return;
   }
@@ -486,16 +486,16 @@ function viewToday() {
   const pick = !p.choice && !p.coming && days > 0 && !set;
   let title, line = '', go = 'Practice', bar = null;
   const daily = t?.goal || ANY_DAY, run = streak(sessions(), goalFor(p), new Date(), !!S.meta.settings.freeze);
-  const byToday = S.meta.settings.glassOf === 'today', level1 = byToday ? Math.min(1, t?.goal ? t.done / t.goal : run.today / daily) : share;
-  if (pick) title = 'Pick your plan';
-  else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice anyway'; }
+  const level1 = share;
+  if (pick) title = 'Pick Your Plan';
+  else if (p.coming && days > 0) { title = `Starts ${PLANNER.dayName(p.coming.day)}`; line = p.coming.goal ? `${p.coming.goal} questions that day` : ''; go = 'Practice Anyway'; }
   else if (!p.choice || days <= 0) title = 'Practice';
-  else if (t.off) { title = 'Day off'; line = t.done ? `${t.done} done anyway` : ''; go = 'Practice anyway'; }
-  else if (!t.goal) { title = 'All caught up'; line = 'Nothing is due today'; go = 'Practice anyway'; }
+  else if (t.off) { title = 'Day Off'; line = t.done ? `${t.done} done anyway` : ''; go = 'Practice Anyway'; }
+  else if (!t.goal) { title = 'All Caught Up'; line = 'Nothing is due today'; go = 'Practice Anyway'; }
   else {
     title = `Today: ${Math.min(t.done, t.goal)} of ${t.goal}`; bar = Math.min(1, t.done / t.goal);
     line = t.left ? [t.reviewLeft && many(t.reviewLeft, 'review'), t.freshLeft && `${t.freshLeft} new`].filter(Boolean).join(' and ') + ' to go' : 'Done for today';
-    go = !t.left ? 'Do a few more' : t.done ? 'Keep going' : 'Start today';
+    go = !t.left ? 'Do a Few More' : t.done ? 'Keep Going' : 'Start Today';
   }
   if (set) { go = 'Resume'; line = `You're on question ${set.idx + 1}${set.endless ? '' : ` of ${set.queue.length}`}`; }
 
@@ -504,37 +504,37 @@ function viewToday() {
   const warm = weak.length && !sessions().some(s => s.label === WARMUP && s.items?.length && localISO(new Date(lastAt(s))) === localISO()) ? warmup(questions(), sessions(), weak) : [];
   const row = (attrs, what, more) => `<li><button ${attrs}><b>${what}</b><span>${more}</span></button></li>`;
   const list = [
-    warm.length && row('id="warm"', 'Warm-up', `${warm.length} on ${weak.length > 1 ? 'weak topics' : esc(weak[0])}`),
-    set && row('id="stop"', 'End this set', 'See your results'),
-    ...sets.filter(s => s !== set).slice(0, 2).map(s => row(`data-resume="${esc(s.id)}"`, 'Unfinished set', answered(s))),
-    ...TESTS.waiting().slice(0, 2).map(s => row(`data-resume="${esc(s.id)}"`, 'Unfinished test', `${Object.values(s.marks).filter(m => m.choice).length} of ${s.queue.length} answered`)),
-    flagged && row(`data-start="flagged" data-n="${Math.min(50, flagged)}"`, 'Flagged questions', `${flagged} saved`),
-    PLANNER.firstDay(p) && !t.done && row('id="later"', 'Start tomorrow instead', ''),
+    warm.length && row('id="warm"', 'Warm-Up', `${warm.length} on ${weak.length > 1 ? 'weak topics' : esc(weak[0])}`),
+    set && row('id="stop"', 'End This Set', 'See your results'),
+    ...sets.filter(s => s !== set).slice(0, 2).map(s => row(`data-resume="${esc(s.id)}"`, 'Unfinished Set', answered(s))),
+    ...TESTS.waiting().slice(0, 2).map(s => row(`data-resume="${esc(s.id)}"`, 'Unfinished Test', `${Object.values(s.marks).filter(m => m.choice).length} of ${s.queue.length} answered`)),
+    flagged && row(`data-start="flagged" data-n="${Math.min(50, flagged)}"`, 'Flagged Questions', `${flagged} saved`),
+    PLANNER.firstDay(p) && !t.done && row('id="later"', 'Start Tomorrow Instead', ''),
   ].filter(Boolean).join('');
   const setup = !S.meta.settings.setup && !sessions().some(s => s.items?.length);
   const facts = `<dl class="props">
-        <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change level</a></dd></div>
+        <div><dt>${ICON.day}${COMPETITION.level}</dt><dd>${until} <a class="quiet" href="#plan">Change Level</a></dd></div>
         <div><dt>${ICON.cup}Progress</dt><dd class="fill">${h.learned.toLocaleString()} of ${h.total.toLocaleString()} learned</dd></div>
         ${bar === null ? `<div><dt>${ICON.today}Today</dt><dd>${run.today} answered</dd></div>` : ''}
-        ${run.days && S.meta.settings.showStreak !== false ? `<div><dt>${ICON.today}Streak</dt><dd class="with">${flame(run.days)}${many(run.days, 'day')}</dd></div>` : ''}
+        ${run.days ? `<div><dt>${ICON.today}Streak</dt><dd class="with">${flame(run.days)}${many(run.days, 'day')}</dd></div>` : ''}
         ${bar === null ? '' : `<div><dt>${ICON.today}Today</dt><dd class="with"><span class="goal" role="progressbar" aria-label="Today" aria-valuemin="0" aria-valuemax="${t.goal}" aria-valuenow="${Math.min(t.done, t.goal)}"><i style="width:${bar * 100}%"></i></span>${Math.round(bar * 100)}%</dd></div>`}
       </dl>`;
   const today = `<div class="now"><h1>${title}</h1>${facts}
-      ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not now, just practice</button></p>`
+      ${pick ? `<p class="sub">How much do you want to cover before ${COMPETITION.level}? You can change it any time.</p><div class="opts">${PLANNER.options(p, ALL_DAYS)}</div><p class="skip"><button class="link" id="go">Not Now, Just Practice</button></p>`
         : `<div class="step1"><button class="btn primary" id="go">${go}</button>${line ? `<span>${line}</span>` : ''}</div>${PLANNER.missedLine(p)}`}</div>`;
   const big = (title, figure, note) => `<h2>${title}</h2><p><b class="big">${figure}</b></p><p class="muted small">${note}</p>`;
   const parts = {
     ...(setup && { setup: setupHTML() }),
     today,
-    glass: glass(level1, byToday ? "Fills with today's goal" : 'Fills as you learn questions'),
-    sets: !pick && list ? `<h2>Pick up where you left off</h2><ul class="list">${list}</ul>` : '',
+    glass: glass(level1),
+    sets: !pick && list ? `<h2>Pick Up Where You Left Off</h2><ul class="list">${list}</ul>` : '',
     ...homeCards(),
-    streak: S.meta.settings.showStreak === false ? '' : `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal} in your plan today` : `${run.today} answered today`}.</p>`,
+    streak: `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal} in your plan today` : `${run.today} answered today`}.</p>`,
     countdown: COMPETITION.noDate || days <= 0 ? '' : big('Countdown', many(days, 'day'), `until ${COMPETITION.level}`),
-    ...(S.meta.settings.graphs === false ? {} : graphs(h, exam)),
+    ...graphs(h, exam),
   };
   main.innerHTML = `<section class="band today"><div class="wrap dash">${BOARD.html(parts)}</div></section>`;
-  pour(level1); if (S.meta.settings.graphs !== false) drawGraphs(h);
+  pour(level1); drawGraphs(h);
   BOARD.bind();
   bindCards();
   PLANNER.bindOptions(() => { route(); scrollTo(0, 0); });
@@ -550,13 +550,13 @@ const weakTopics = () => iaStats(scored(), sessions(), level()).rows.filter(r =>
 function homeCards() {
   const w = recap(sessions()), why = whyCounts(sessions()), p = predicted(iaStats(scored(), sessions(), level()).rows);
   return {
-    quick: '<h2>Quick study</h2><p class="row"><button class="btn small" id="drill">Drill my weak topics</button><button class="btn small" id="quick">I have 5 minutes</button><a class="btn small" href="#pairs">Confusing pairs</a></p>',
-    week: w.now.n || w.before.n ? `<h2>This week</h2><p>${many(w.now.n, 'answer')}${w.now.right === null ? '' : `, ${w.now.right}% right`}. <span class="muted">The week before: ${w.before.n}${w.before.right === null ? '' : `, ${w.before.right}% right`}.</span></p>${why.length ? `<p class="muted small">Why you miss: ${why.map(([k, n]) => `${WHY[k]} ${n}`).join(', ')}.</p>` : ''}` : '',
-    score: p ? `<h2>Predicted score</h2><p><b class="big">${p.score}</b> out of 100</p><p class="muted small">Likely ${p.low} to ${p.high}. An estimate, not an official score.</p>` : '<h2>Predicted score</h2><p class="muted">Shows after 30 first tries.</p>',
+    quick: '<h2>Quick Study</h2><p class="row"><button class="btn small" id="drill">Drill My Weak Topics</button><button class="btn small" id="quick">I Have 5 Minutes</button><a class="btn small" href="#pairs">Confusing Pairs</a></p>',
+    week: w.now.n || w.before.n ? `<h2>This Week</h2><p>${many(w.now.n, 'answer')}${w.now.right === null ? '' : `, ${w.now.right}% right`}. <span class="muted">The week before: ${w.before.n}${w.before.right === null ? '' : `, ${w.before.right}% right`}.</span></p>${why.length ? `<p class="muted small">Why you miss: ${why.map(([k, n]) => `${WHY[k]} ${n}`).join(', ')}.</p>` : ''}` : '',
+    score: p ? `<h2>Predicted Score</h2><p><b class="big">${p.score}</b> out of 100</p><p class="muted small">Likely ${p.low} to ${p.high}. An estimate, not an official score.</p>` : '<h2>Predicted Score</h2><p class="muted">Shows after 30 first tries.</p>',
   };
 }
-const setupHTML = () => `<h2>Set up in two steps</h2><p class="muted">1. What you're getting ready for</p>${GOAL.pick()}
-  <label class="lbl">2. Your name <input type="text" id="sname" maxlength="40" autocomplete="name" value="${esc(S.meta.settings.nick || '')}"></label><p class="muted small">Your <a href="#plan">plan</a> sets how much to do each day.</p><p><button class="btn small primary" id="setupdone">Done</button></p>`;
+const setupHTML = () => `<h2>Set Up in Two Steps</h2><p class="muted">1. What you're getting ready for</p>${GOAL.pick()}
+  <label class="lbl">2. Your Name <input type="text" id="sname" maxlength="40" autocomplete="name" value="${esc(S.meta.settings.nick || '')}"></label><p class="muted small">Your <a href="#plan">plan</a> sets how much to do each day.</p><p><button class="btn small primary" id="setupdone">Done</button></p>`;
 function bindCards() {
   const keep = fields => { Object.assign(S.meta.settings, fields); editMeta('settings', fields); };
   GOAL.bind(() => route());
@@ -728,7 +728,7 @@ function viewPractice() {
   const at = `Question ${on + 1}${s.endless ? '' : ` of ${s.queue.length}`}`;
   main.innerHTML = `
   <section class="study ${S.hideNums ? 'shut' : ''}">
-    ${numsPanel(nums, 'Questions in this set', s.items.length ? '<button class="btn small" id="done">End set</button>' : '')}
+    ${numsPanel(nums, 'Questions in this set', s.items.length ? '<button class="btn small" id="done">End Set</button>' : '')}
     <div class="q ${shown ? 'done' : ''}">
       <div class="qhead"><button id="quit">Exit</button>${countBtn(at)}${TESTS.clockHTML(s)}<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button></div>
       <div class="line${s.queue.length > 40 && !s.endless ? ' many' : ''}" role="img" aria-label="${good} right and ${got.length - good} wrong so far">${line}</div>
@@ -741,15 +741,15 @@ function viewPractice() {
       <div class="why" id="why" tabindex="-1">
         ${q.answerStatus === 'claude' ? `<p class="note">This exam came without an answer key, so ${q.answerYours ? 'this is the answer you picked' : q.answerUnsure ? 'this answer is unofficial, and another choice may be right' : 'this answer is unofficial'}.${unsureKey(q) ? " It doesn't count in your scores." : ''}</p>` : ''}
         ${q.explanation ? `<p><b>${q.explanationProvenance === 'unofficial' ? 'Unofficial explanation:' : "Why it's right:"}</b> ${esc(q.explanation)}</p>` : '<p class="muted">No explanation for this one yet. Try writing your own in the note below.</p>'}
-        ${yours ? `<p><b>Why yours is wrong:</b> ${esc(yours)}</p>` : ''}
+        ${yours ? `<p><b>Why Yours Is Wrong:</b> ${esc(yours)}</p>` : ''}
         ${past ? '' : nextReview(q)}
         ${past || right || S.me.guest ? '' : `<div class="chips" role="group" aria-label="Why did you miss it?">${Object.entries(WHY).map(([k, l]) => `<button type="button" class="chip" data-why="${k}" aria-pressed="${s.items[s.items.length - 1]?.why === k}">${l}</button>`).join('')}</div>`}
-        ${others.length ? `<details class="more"><summary>Why the other${others.length > 1 ? 's are' : ' is'} wrong</summary><ul>${others.map(c => `<li><b>${esc(c.text)}:</b> ${esc(dis[c.key])}</li>`).join('')}</ul></details>` : ''}
+        ${others.length ? `<details class="more"><summary>Why the Other${others.length > 1 ? 's are' : ' is'} Wrong</summary><ul>${others.map(c => `<li><b>${esc(c.text)}:</b> ${esc(dis[c.key])}</li>`).join('')}</ul></details>` : ''}
         <details class="more" ${q.notes ? 'open' : ''}><summary>${q.notes ? 'Your note' : 'Add a note'}</summary><textarea id="note" rows="2" aria-label="Your note on this question" placeholder="In your own words: why is the answer right?">${esc(q.notes)}</textarea><p></p></details>
-        <details class="more"><summary>About this question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
-        ${S.me.guest ? '' : '<details class="more"><summary>Report this question</summary><p><input type="text" id="rtext" maxlength="300" aria-label="What is wrong" placeholder="Wrong answer, typo, unclear…"> <button class="btn small" id="rsend">Send</button></p><p class="muted small">Goes to the site owner with your email.</p></details>'}
+        <details class="more"><summary>About This Question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
+        ${S.me.guest ? '' : '<details class="more"><summary>Report This Question</summary><p><input type="text" id="rtext" maxlength="300" aria-label="What is wrong" placeholder="Wrong answer, typo, unclear…"> <button class="btn small" id="rsend">Send</button></p><p class="muted small">Goes to the site owner with your email.</p></details>'}
       </div>
-      <div class="act"><button class="btn primary" id="next">${past ? `Back to question ${s.idx + 1}` : s.idx + 1 < s.queue.length ? 'Next question' : 'See results'}</button></div>` : `
+      <div class="act"><button class="btn primary" id="next">${past ? `Back to question ${s.idx + 1}` : s.idx + 1 < s.queue.length ? 'Next Question' : 'See Results'}</button></div>` : `
       <div class="act how"><p id="howsure"><span>How sure are you?</span>${s.endless || s.idx + 1 < s.queue.length ? '<button class="guess" id="skip" title="Come back to this one later">Skip</button>' : ''}</p><div class="sure3" role="group" aria-labelledby="howsure">${[['guess', 'Guess'], ['unsure', 'Unsure'], ['sure', 'Sure']].map(([v, l]) => `<button class="btn${picked && v === 'sure' ? ' primary' : ''}" data-sure="${v}" ${picked ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`}
     </div>
   </section>`;
@@ -778,7 +778,7 @@ function viewPractice() {
 // place (and the choice is remembered); a sheet opened from "Question 3 of 20" on narrow ones.
 const numsPanel = (items, label, more = '') => `<button class="show" id="show" aria-label="Show question numbers">${ICON.grid}Show</button>
     <aside class="nums ${S.showNums ? 'open' : ''}" id="nums" aria-label="${label}"><div class="hd">Questions<button class="link" id="hide">Hide</button></div><ol class="grid">${items}</ol>${more}</aside>`;
-const countBtn = at => `<button class="count" id="count" aria-expanded="${!!S.showNums}" aria-controls="nums" title="All questions">${at}${ICON.down}</button><span>${at}</span>`;
+const countBtn = at => `<button class="count" id="count" aria-expanded="${!!S.showNums}" aria-controls="nums" title="All Questions">${at}${ICON.down}</button><span>${at}</span>`;
 function bindNums() {
   const box = $('#nums'), here = box.querySelector('.c');
   const centre = () => { if (here && box.scrollHeight > box.clientHeight) box.scrollTop = here.offsetTop - box.clientHeight / 2; };
@@ -848,15 +848,13 @@ addEventListener('keydown', e => {
   const tg = e.target && e.target.closest ? e.target : null;
   if (location.hash !== '#practice' || !S.practice || S.practice.showSummary || S.mixing || (tg && tg.closest('input,textarea,select'))) return;
   const P = S.practice;
-  const k = e.key.toUpperCase();
-  // The letter or number of the place on the screen, whatever that choice's saved key is.
-  const at = /^[1-5]$/.test(k) ? k - 1 : /^[A-E]$/.test(k) ? k.charCodeAt(0) - 65 : -1;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const on = S.meta.settings.hotkeys; // off unless turned on in Account; Enter always works
-  if (on && k === 'F') $('#flag')?.click();
-  else if (on && (k === 'G' || k === 'U') && !P.revealed && P.picked) $(`[data-sure="${k === 'G' ? 'guess' : 'unsure'}"]`)?.click();
-  else if (on && k === 'S') $('#skip')?.click();
-  else if (on && at >= 0 && !P.revealed && P.look == null && !P.check) { const s = P.session, q = S.questions.get(s.queue[s.idx]), c = q && shownChoices(q, s.id, showing(s.queue, s.idx))[at]; if (c) pick(c.key); }
+  const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key, action = Object.keys(keys()).find(a => keys()[a] === pressed);
+  const at = ['a', 'b', 'c', 'd'].indexOf(action); // the place on the screen, whatever that choice's saved key is
+  if (action === 'flag') $('#flag')?.click();
+  else if ((action === 'guess' || action === 'unsure') && !P.revealed && P.picked) $(`[data-sure="${action}"]`)?.click();
+  else if (action === 'skip') $('#skip')?.click();
+  else if (at >= 0 && !P.revealed && P.look == null && !P.check) { const s = P.session, q = S.questions.get(s.queue[s.idx]), c = q && shownChoices(q, s.id, showing(s.queue, s.idx))[at]; if (c) pick(c.key); }
   else if (e.key === 'Enter' && !(tg && tg.closest('button:not(.choice.picked),a,summary'))) { const b = $('[data-sure="sure"]') || $('#next') || $('#hand'); if (b && !b.disabled) { e.preventDefault(); b.click(); } }
 });
 
@@ -882,11 +880,11 @@ function viewSummary(s) {
     ${later.size ? `<p class="muted">${later.size} you missed came back later in the set, and you got ${later.size === 1 ? (fixed ? 'it' : "it wrong again") : `${fixed} of them`}${later.size === 1 && !fixed ? '' : ' right'}. The score counts first tries.</p>` : ''}
     ${times.length > 4 ? `<p class="muted">You usually took about ${many(each, 'second')} a question.</p>` : ''}
     ${t?.goal ? `<p class="lead">${t.left ? `Today: ${t.done} of ${t.goal}` : `Today's ${t.goal} are done.`}</p>` : ''}
-    <p class="row">${go ? '<button class="btn primary" id="nextset">Keep going</button>' : ''}${missed.length ? `<button class="btn${first}" data-start="missed" data-n="20">Retry missed questions</button>` : ''}${early ? `<button class="btn${missed.length ? '' : first}" id="more">${go ? 'Reopen this set' : 'Keep going'}</button>` : ''}${again ? `<button class="btn${missed.length ? '' : first}" id="again">Same mix again</button>` : ''}<button class="btn" id="new">New mix</button><a class="btn ${missed.length || early || again || go ? '' : 'primary'}" href="#today" id="home">Done</a></p>
+    <p class="row">${go ? '<button class="btn primary" id="nextset">Keep Going</button>' : ''}${missed.length ? `<button class="btn${first}" data-start="missed" data-n="20">Retry Missed Questions</button>` : ''}${early ? `<button class="btn${missed.length ? '' : first}" id="more">${go ? 'Reopen this set' : 'Keep Going'}</button>` : ''}${again ? `<button class="btn${missed.length ? '' : first}" id="again">Same Mix Again</button>` : ''}<button class="btn" id="new">New Mix</button><a class="btn ${missed.length || early || again || go ? '' : 'primary'}" href="#today" id="home">Done</a></p>
     ${!S.me.guest && guessed ? `<p class="muted">You guessed ${guessed} of the ones you got right, so ${guessed === 1 ? 'it comes' : 'they come'} back sooner.</p>` : ''}
     ${!S.me.guest && sureWrong ? `<p class="muted">You were sure about ${sureWrong} you missed. ${sureWrong === 1 ? 'It comes' : 'They come'} first in your next review.</p>` : ''}
-    ${missed.length ? `<h2>What you missed</h2><ul class="missed">${missed.map(q => `<li>${esc(q.stem)}<br><span class="muted small">Answer: ${esc((q.choices.find(c => c.key === q.answer) || {}).text)}${q.answerStatus === 'claude' ? ' (unofficial answer)' : ''}</span>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</li>`).join('')}</ul>` : ''}
-    ${byIA.size > 1 ? `<h2>By topic</h2><div class="bars">${[...byIA].map(([k, [c, n]]) => `<div class="brow"><span>${esc(k)}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
+    ${missed.length ? `<h2>What You Missed</h2><ul class="missed">${missed.map(q => `<li>${esc(q.stem)}<br><span class="muted small">Answer: ${esc((q.choices.find(c => c.key === q.answer) || {}).text)}${q.answerStatus === 'claude' ? ' (unofficial answer)' : ''}</span>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</li>`).join('')}</ul>` : ''}
+    ${byIA.size > 1 ? `<h2>By Topic</h2><div class="bars">${[...byIA].map(([k, [c, n]]) => `<div class="brow"><span>${esc(k)}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
     ${S.me.guest ? GUESTS.keep() : ''}
   </div></section>`;
   if (go) $('#nextset').onclick = startToday;
@@ -912,7 +910,7 @@ function viewPracticeSetup() {
   const open = S.mixing ? S.practice.session : null;
   if (!open) S.practice = null;
   if (!questions().some(scorable)) {
-    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to home</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>';
     return;
   }
   const qs = questions(), ss = sessions(), from = open || lastMix(), levels = levelsHere();
@@ -932,10 +930,10 @@ function viewPracticeSetup() {
     const total = pool().length, due = pool({ mode: 'due' }).length, byArea = new Map();
     for (const q of pool({ ia: null })) byArea.set(q.ia || NO_TOPIC, (byArea.get(q.ia || NO_TOPIC) || 0) + 1);
     $('#mixer').innerHTML = `
-    ${open ? '<h1>Change your mix</h1>' : TESTS.tabs('practice') + waitingSets().map(s => `<div class="test now"><div><b>${esc(mixName(s))}</b><span>${answered(s)}</span></div><p><button class="btn small primary" data-resume="${esc(s.id)}">Resume</button><button class="link" data-end="${esc(s.id)}">End</button></p></div>`).join('')}
-    <fieldset><legend>Pick from</legend><div class="chips">${has.map(k => chip('mode', k, MODES[k][0], m.mode === k, k === 'adaptive' && due ? `${due} due` : undefined)).join('')}</div><p class="muted small">${MODES[m.mode][1]}</p></fieldset>
+    ${open ? '<h1>Change Your Mix</h1>' : TESTS.tabs('practice') + waitingSets().map(s => `<div class="test now"><div><b>${esc(mixName(s))}</b><span>${answered(s)}</span></div><p><button class="btn small primary" data-resume="${esc(s.id)}">Resume</button><button class="link" data-end="${esc(s.id)}">End</button></p></div>`).join('')}
+    <fieldset><legend>Pick From</legend><div class="chips">${has.map(k => chip('mode', k, MODES[k][0], m.mode === k, k === 'adaptive' && due ? `${due} due` : undefined)).join('')}</div><p class="muted small">${MODES[m.mode][1]}</p></fieldset>
     ${group('diff', 'Difficulty <span class="muted small">(estimated)</span>', 'Any', diffs.map(d => chip('diff', d, DIFF[d], m.diff.includes(d))).join(''))}
-    ${levels.length > 1 ? group('exam', 'Exam level', 'Any', levels.map(l => chip('exam', l, LEVEL_NAME[l] || l, m.exam.includes(l))).join('')) : ''}
+    ${levels.length > 1 ? group('exam', 'Exam Level', 'Any', levels.map(l => chip('exam', l, LEVEL_NAME[l] || l, m.exam.includes(l))).join('')) : ''}
     <fieldset><legend>${open ? 'How many more' : 'How many'}</legend><div class="chips"><span class="step"><button type="button" data-by="-5" aria-label="Fewer">−</button><input id="howmany" type="number" inputmode="numeric" min="1" max="${MOST}" value="${m.n || ''}" aria-label="How many questions"><button type="button" data-by="5" aria-label="More">+</button></span>${chip('n', 0, 'No limit', !m.n)}</div></fieldset>
     ${group('ia', 'Topics', 'All', areas.map(a => chip('ia', a, a === NO_TOPIC ? NO_AREA : a, m.ia.includes(a), byArea.get(a) || 0)).join(''))}
     <div class="gobar"><span aria-live="polite">${total ? `${total} match${total === 1 ? "es" : ""}` : 'Nothing matches'}</span>${open ? '<button class="btn" id="back">Back</button>' : ''}<button class="btn primary" id="go" ${total ? '' : 'disabled'}>${open ? 'Shuffle in' : 'Shuffle and start'}</button></div>`;
@@ -967,13 +965,13 @@ function viewPracticeSetup() {
 // Question bank
 // ---------------------------------------------------------------------------
 const BANK = { q: '', ia: '', diff: '', exam: '', status: '', src: '', stand: '', by: 'topic', sort: 'area', page: 0, open: null };
-const STAND = { new: 'Not tried', missed: 'Missed', shaky: 'Shaky', solid: 'Solid', mastered: 'Mastered' };
+const STAND = { new: 'Not Tried', missed: 'Missed', shaky: 'Shaky', solid: 'Solid', mastered: 'Mastered' };
 let STANDS = new Map(), PLAN = new Map(); // where each question stands and when it comes back, worked out when Questions opens
 const NO_AREA = 'No topic';
 function viewBank() {
   const c = bankCounts();
   if (!c.unique) {
-    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Connect to the internet to load the full question bank.</p><p><a class="btn primary" href="#today">Back to home</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Connect to the internet to load the full question bank.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>';
     return;
   }
   if (BANK.status === 'missing' && !c.missing) BANK.status = '';
@@ -984,21 +982,21 @@ function viewBank() {
   const sure = suggestions.filter(x => nearIdentical(S.questions.get(x.a), S.questions.get(x.b)));
   main.innerHTML = `
   <section class="band"><div class="wrap">
-    <div class="row between headrow"><h1>Questions</h1><a class="btn small" href="#topics">Topic map</a></div>
+    <div class="row between headrow"><h1>Questions</h1><a class="btn small" href="#topics">Topic Map</a></div>
     <input id="bq" type="search" placeholder="Search ${many(c.unique, 'question')}" value="${esc(BANK.q)}" aria-label="Search">
-    ${levelsHere().length > 1 ? `<div class="chips lvls" role="group" aria-label="Exam level">${[['', 'All levels'], ...levelsHere().filter(l => l !== DUPLICATES).map(l => [l, LEVEL_NAME[l] || l]), ...(levelsHere().includes(DUPLICATES) ? [[DUPLICATES, 'On more than one exam']] : [])].map(([v, l]) => `<button type="button" class="chip" data-lvl="${esc(v)}" aria-pressed="${BANK.exam === v}">${esc(l)}</button>`).join('')}</div>` : ''}
+    ${levelsHere().length > 1 ? `<div class="chips lvls" role="group" aria-label="Exam Level">${[['', 'All Levels'], ...levelsHere().filter(l => l !== DUPLICATES).map(l => [l, LEVEL_NAME[l] || l]), ...(levelsHere().includes(DUPLICATES) ? [[DUPLICATES, 'On more than one exam']] : [])].map(([v, l]) => `<button type="button" class="chip" data-lvl="${esc(v)}" aria-pressed="${BANK.exam === v}">${esc(l)}</button>`).join('')}</div>` : ''}
     <div id="stand"></div>
     <details class="fold" id="bfold" ${BANK.fold ? 'open' : ''}><summary>Filter and sort${set ? `<small>${set} on</small>` : ''}</summary><div class="filters">
       <select id="bia" aria-label="Topic"><option value="">All topics</option>${S.sources.size ? `<option value="__none" ${BANK.ia === '__none' ? 'selected' : ''}>No topic</option>` : ''}${IAS.map(a => `<option ${BANK.ia === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
       <select id="bdi" aria-label="Difficulty">${diffOptions(questions(), BANK.diff)}</select>
-      ${levelsHere().length ? `<select id="bex" aria-label="Exam level">${levelOptions(BANK.exam)}</select>` : ''}
+      ${levelsHere().length ? `<select id="bex" aria-label="Exam Level">${levelOptions(BANK.exam)}</select>` : ''}
       <select id="bst" aria-label="Show">
-        ${[['', 'All questions'], ['flagged', 'Flagged'], ['notes', 'With my notes'], ...(S.sources.size ? [['included', 'Built-in questions'], ['scorable', 'Ready to practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+        ${[['', 'All Questions'], ['flagged', 'Flagged'], ['notes', 'With My Notes'], ...(S.sources.size ? [['included', 'Built-In Questions'], ['scorable', 'Ready to Practice'], ...(questions().some(q => q.answerStatus === 'missing') ? [['missing', 'No answer key']] : []), ['claude', 'Unofficial answer'], ['conflict', 'Conflicting keys'], ['review', 'Needs review'], ['repeat', 'Appeared 2+ times'], ['family', 'Linked to another question'], ['estimated', 'Topic estimated']] : [])].map(([v, l]) => `<option value="${v}" ${BANK.status === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
-      <select id="bso" aria-label="Sort by">${[['area', 'Sort by topic'], ...(S.sources.size ? [['repeat', 'Sort by most repeated']] : []), ['weak', 'Sort by weakest first'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <select id="bso" aria-label="Sort by">${[['area', 'Sort by Topic'], ...(S.sources.size ? [['repeat', 'Sort by Most Repeated']] : []), ['weak', 'Sort by Weakest First'], ['az', 'Sort A to Z']].map(([v, l]) => `<option value="${v}" ${BANK.sort === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     </div></details>
     <div id="board"></div>
-    ${suggestions.length ? `<details class="panel sugg"><summary>${suggestions.length} possible matches to review</summary><p class="muted small">These were flagged as possibly the same question or concept. Nothing is merged unless you link them. Linked questions count as one family, so the second one is never treated as unfamiliar.</p>${sure.length ? `<p class="row"><button class="btn small primary" id="link-sure">Link the ${sure.length} near-identical pairs</button><span class="muted small">Same answer, almost the same wording. You can unlink any of them later.</span></p>` : ''}<div id="sugg-list"></div></details>` : ''}
+    ${suggestions.length ? `<details class="panel sugg"><summary>${suggestions.length} Possible Matches to Review</summary><p class="muted small">These were flagged as possibly the same question or concept. Nothing is merged unless you link them. Linked questions count as one family, so the second one is never treated as unfamiliar.</p>${sure.length ? `<p class="row"><button class="btn small primary" id="link-sure">Link the ${sure.length} Near-Identical Pairs</button><span class="muted small">Same answer, almost the same wording. You can unlink any of them later.</span></p>` : ''}<div id="sugg-list"></div></details>` : ''}
     <div id="blist"></div>
   </div></section>`;
   const draw = () => {
@@ -1064,7 +1062,7 @@ function areaBoard() {
   const group = keys => { const m = new Map(); for (const q of qs) for (const k of new Set(keys(q))) { if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return m; };
   const exams = group(q => (q.occurrences || []).map(o => o.sourceId).filter(id => S.sources.has(id)));
   const by = exams.size ? BANK.by : 'topic';
-  const head = exams.size ? `<div class="seg small">${[['topic', 'By topic'], ['exam', 'By exam']].map(([k, l]) => `<button class="btn small" data-by="${k}" aria-pressed="${by === k}">${l}</button>`).join('')}</div>` : '';
+  const head = exams.size ? `<div class="seg small">${[['topic', 'By Topic'], ['exam', 'By Exam']].map(([k, l]) => `<button class="btn small" data-by="${k}" aria-pressed="${by === k}">${l}</button>`).join('')}</div>` : '';
   if (by === 'exam') {
     // Two exams can carry the same name, so those also show the file they came from.
     const names = new Map(); for (const id of exams.keys()) { const n = examName(S.sources.get(id)); names.set(n, (names.get(n) || 0) + 1); }
@@ -1078,7 +1076,7 @@ function areaBoard() {
   const notes = [
     noKey ? `${many(noKey, 'question')} ${noKey === 1 ? 'needs' : 'need'} an answer key before you can practice ${noKey === 1 ? 'it' : 'them'}. <button class="link" id="nokey">Show ${noKey === 1 ? 'it' : 'them'}</button>` : '',
     est ? `${many(est, 'topic')} ${est === 1 ? 'is an estimate' : 'are estimates'}, for questions whose file didn't name one.` : '',
-    none ? `${many(none, 'question')} ${none === 1 ? 'has' : 'have'} no topic. <button class="link" id="resort">Estimate topics from my other questions</button>` : '',
+    none ? `${many(none, 'question')} ${none === 1 ? 'has' : 'have'} no topic. <button class="link" id="resort">Estimate Topics From My Other Questions</button>` : '',
   ].filter(Boolean);
   return `${head}<div class="areas">${rows.map(([k, l]) => card('data-area', k, k, l, false)).join('')}${none ? card('data-area', NO_TOPIC, NO_AREA, topics.get(NO_TOPIC), false) : ''}</div>${notes.map(n => `<p class="muted small">${n}</p>`).join('')}`;
 }
@@ -1141,7 +1139,7 @@ function rowHTML(q) {
   const occ = q.occurrences || [];
   const open = BANK.open === q.id;
   const tries = STANDS.get(q.id)?.tries || [], due = PLAN.get(q.familyId)?.due;
-  const days = due ? daysBetween(localISO(), localISO(new Date(due))) : null, back = !scorable(q) || days === null ? '' : days <= 0 ? 'Due for review' : days === 1 ? 'Back tomorrow' : `Back in ${days} days`;
+  const days = due ? daysBetween(localISO(), localISO(new Date(due))) : null, back = !scorable(q) || days === null ? '' : days <= 0 ? 'Due for Review' : days === 1 ? 'Back tomorrow' : `Back in ${days} days`;
   const attempts = allAttempts(sessions(), true).filter(a => a.qid === q.id);
   return `<li class="qrow ${open ? 'open' : ''}">
     <button class="qsum" data-id="${esc(q.id)}" aria-expanded="${open}">
@@ -1162,20 +1160,20 @@ function editorHTML(q, occ, attempts) {
     ${q.answerStatus === 'conflict' ? `<p class="note bad">Your sources give different answers: ${esc((q.answerCandidates || []).join(' or '))}. Pick the right one below to use it.</p>` : ''}
     ${q.explanation ? `<p>${esc(q.explanation)}</p><p class="prov">${esc(EXPL_PROV[q.explanationProvenance] || '')}</p>` : ''}
     <div class="row wrapr">
-      <label class="lbl">Answer<select class="e-ans"><option value="">Not set</option>${q.choices.map(c => `<option ${c.key === q.answer ? 'selected' : ''}>${esc(c.key)}</option>`).join('')}</select></label>
-      <label class="lbl">Topic<select class="e-ia"><option value="">Not set</option>${IAS.map(a => `<option ${q.ia === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+      <label class="lbl">Answer<select class="e-ans"><option value="">Not Set</option>${q.choices.map(c => `<option ${c.key === q.answer ? 'selected' : ''}>${esc(c.key)}</option>`).join('')}</select></label>
+      <label class="lbl">Topic<select class="e-ia"><option value="">Not Set</option>${IAS.map(a => `<option ${q.ia === a.name ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       ${q.iaProvenance === 'predicted' ? '<label class="chk"><input type="checkbox" class="e-iaok"> The estimated topic is right</label>' : ''}
-      <label class="lbl">Difficulty<select class="e-dif"><option value="">${RATINGS.has(q.fp) ? `${DIFF[RATINGS.get(q.fp)]} (${MOVED.has(q.fp) ? 'adjusted from your answers' : 'unofficial rating'})` : 'Not rated'}</option>${DIFFICULTIES.map(d => `<option value="${d}" ${q.difficulty === d ? 'selected' : ''}>${DIFF[d]}</option>`).join('')}</select></label>
-      <label class="lbl">PI code<input class="e-pi" value="${esc(q.pi || '')}" placeholder="e.g. PR:001"></label>
+      <label class="lbl">Difficulty<select class="e-dif"><option value="">${RATINGS.has(q.fp) ? `${DIFF[RATINGS.get(q.fp)]} (${MOVED.has(q.fp) ? 'adjusted from your answers' : 'unofficial rating'})` : 'Not Rated'}</option>${DIFFICULTIES.map(d => `<option value="${d}" ${q.difficulty === d ? 'selected' : ''}>${DIFF[d]}</option>`).join('')}</select></label>
+      <label class="lbl">PI Code<input class="e-pi" value="${esc(q.pi || '')}" placeholder="e.g. PR:001"></label>
       <label class="chk"><input type="checkbox" class="e-ver" ${q.answerStatus === 'verified' ? 'checked' : ''}> I checked this key against an official source</label>
     </div>
     <p class="muted small">Topic: ${q.ia ? esc(q.ia) + ' (' + esc(IA_PROV[q.iaProvenance] || 'source unknown') + ')' : 'not set'}. Answer: ${esc(provOf(q)[0])}.</p>
-    <label class="lbl">My note<textarea class="e-note" rows="2">${esc(q.notes || '')}</textarea></label>
-    <p class="row"><button class="btn small primary e-save">Save changes</button>${included.questions.has(q.id) ? '' : '<button class="btn small ghost e-del">Delete question</button>'}</p>
+    <label class="lbl">My Note<textarea class="e-note" rows="2">${esc(q.notes || '')}</textarea></label>
+    <p class="row"><button class="btn small primary e-save">Save Changes</button>${included.questions.has(q.id) ? '' : '<button class="btn small ghost e-del">Delete Question</button>'}</p>
     <h4>Appearances (${occ.length})</h4>
     <ul class="occ">${occ.map(o => `<li>${esc(o.exam || srcName(o.sourceId))}${o.year ? ' · ' + esc(o.year) : ''}${o.level ? ' · ' + esc(o.level) : ''}${o.number != null ? ' · #' + esc(o.number) : ''}${o.answer ? ' · key ' + esc(o.answer) : ''}</li>`).join('')}</ul>
-    ${fam.length ? `<h4>Same family (${fam.length})</h4><ul class="occ">${fam.map(f => `<li>${esc(f.stem.slice(0, 120))} <button class="link e-unlink" data-id="${esc(f.id)}">Unlink</button></li>`).join('')}</ul>` : ''}
-    ${attempts.length ? `<h4>Your attempts</h4><p class="small">${attempts.map(a => `${fmtDate(a.at)}: ${a.blank ? 'left blank on a test' : a.correct ? 'right' : `wrong, picked "${esc((q.choices.find(c => c.key === a.choice) || {}).text || a.choice)}"`}${a.confidence ? ', ' + esc(a.confidence) : ''}`).join(' · ')}</p>` : ''}
+    ${fam.length ? `<h4>Same Family (${fam.length})</h4><ul class="occ">${fam.map(f => `<li>${esc(f.stem.slice(0, 120))} <button class="link e-unlink" data-id="${esc(f.id)}">Unlink</button></li>`).join('')}</ul>` : ''}
+    ${attempts.length ? `<h4>Your Attempts</h4><p class="small">${attempts.map(a => `${fmtDate(a.at)}: ${a.blank ? 'left blank on a test' : a.correct ? 'right' : `wrong, picked "${esc((q.choices.find(c => c.key === a.choice) || {}).text || a.choice)}"`}${a.confidence ? ', ' + esc(a.confidence) : ''}`).join(' · ')}</p>` : ''}
   </div>`;
 }
 
@@ -1233,7 +1231,7 @@ function drawSuggestions(list) {
     const a = S.questions.get(s.a), b = S.questions.get(s.b);
     return `<div class="pair" data-key="${esc(s.key)}"><p class="small"><b>${esc(KIND[s.kind] || s.kind)}</b> · similarity ${Math.round(s.score * 100)}%</p>
       <div class="two"><p>${esc(a.stem)}</p><p>${esc(b.stem)}</p></div>
-      <p class="row"><button class="btn small" data-link="${esc(s.a)}|${esc(s.b)}">Same family</button><button class="btn small ghost" data-dismiss="${esc(s.key)}">Different</button></p></div>`;
+      <p class="row"><button class="btn small" data-link="${esc(s.a)}|${esc(s.b)}">Same Family</button><button class="btn small ghost" data-dismiss="${esc(s.key)}">Different</button></p></div>`;
   }).join('');
   document.querySelectorAll('[data-link]').forEach(b => b.onclick = async () => {
     const [x, y] = b.dataset.link.split('|');
@@ -1291,7 +1289,7 @@ function viewProgress() {
   const first = att.filter(a => a.firstForFamily), repeat = att.filter(a => !a.firstForFamily), right = l => l.filter(a => a.correct).length;
   const conf = ['sure', 'unsure', 'guess'].map(c => { const x = att.filter(a => a.confidence === c); return [c, right(x), x.length]; }).filter(c => c[2]);
   const done = sessions().filter(s => s.items?.some(i => i.choice)).sort((a, b) => b.startedAt - a.startedAt).slice(0, 5), tests = TESTS.scores(), { p } = note(), skill = weakSkills(scored(), sessions());
-  const row = (name, k, n, attrs) => `<li><${attrs ? `button ${attrs}` : 'div'}><b>${name}</b><i class="bar"><i style="width:${n ? k / n * 100 : 0}%"></i></i><span>${n ? `${k} of ${n}` : 'Not tried'}</span></${attrs ? 'button' : 'div'}></li>`;
+  const row = (name, k, n, attrs) => `<li><${attrs ? `button ${attrs}` : 'div'}><b>${name}</b><i class="bar"><i style="width:${n ? k / n * 100 : 0}%"></i></i><span>${n ? `${k} of ${n}` : 'Not Tried'}</span></${attrs ? 'button' : 'div'}></li>`;
   const topics = st.rows.filter(r => r.items && (r.bankScorable || r.firstN)).sort((a, b) => b.items - a.items);
   const gaps = recommend(iaStats(questions(), sessions(), level())).blocked; // on the exam, but no question here covers it
   const lvl = `<label class="lbl inline"><span class="vh">Exam</span><select id="lvl" aria-label="Exam">${Object.keys(BLUEPRINTS[ACTIVE_BLUEPRINT].levels).map(l => `<option value="${l}" ${l === level() ? 'selected' : ''}>${LEVEL_NAME[l] || l}</option>`).join('')}</select></label>`;
@@ -1305,15 +1303,15 @@ function viewProgress() {
     ${questions().some(q => scorable(q) && !officialKey(q)) ? `<label class="chk"><input type="checkbox" id="official" ${officialOnly() ? 'checked' : ''}> Count only questions with an official answer key, here and on Home</label>` : ''}
     ${(l => l && `<ul class="list go1">${l}</ul>`)(TOPIC_MAP.link() + SKILLS.link() + MISTAKES.link() + CARDS.link())}
     <div class="ev cols"><div>${side([
-    ['Study days', '', '<div id="cal"></div>'],
+    ['Study Days', '', '<div id="cal"></div>'],
     tests.length && testScores(tests),
     TESTS.switched(),
-    ['Recent sets', '', `<ul class="sess">${done.map(s => { const sc = scoreSession(s, counts); return `<li><span>${fmtDate(s.startedAt)}, ${esc(mixName(s))}</span><b>${sc.correct} of ${s.marks ? sc.total : sc.answered}</b></li>`; }).join('')}</ul>`],
+    ['Recent Sets', '', `<ul class="sess">${done.map(s => { const sc = scoreSession(s, counts); return `<li><span>${fmtDate(s.startedAt)}, ${esc(mixName(s))}</span><b>${sc.correct} of ${s.marks ? sc.total : sc.answered}</b></li>`; }).join('')}</ul>`],
   ])}</div><div>${side([
     topics.length && ['Topics', lvl, `<p class="s">Right on the first try. Pick one to practice</p><ul class="tp">${topics.map(r => row(esc(r.ia), r.firstK, r.firstN, `data-start="adaptive" data-n="10" data-ia="${esc(r.ia)}"`)).join('')}</ul>${gaps.length ? `<p class="s" id="gaps">Not in your exams: ${gaps.map(r => `${esc(r.ia)} (${r.items} of 100)`).join(', ')}</p>` : ''}`],
-    skill.length && ['Skills to work on', 'The ones you miss most inside your topics. Pick one to practice', `<ul class="tp">${skill.map((x, i) => row(esc(x.name), x.right, x.n, `data-skill="${i}"`)).join('')}</ul>`],
-    (l => l.length && ['Performance indicators', 'Every one you have tried, weakest first', `<details class="fold"><summary>${many(l.length, 'indicator')}</summary><ul class="tp">${l.slice(0, 100).map(r => row(esc(r.name), r.right, r.n)).join('')}</ul></details>`])(piRows(scored(), sessions(), piLabel)),
-    conf.length > 1 && ['How often you were right', 'By how sure you said you were', `<ul class="tp">${conf.map(([c, k, n]) => row(c[0].toUpperCase() + c.slice(1), k, n)).join('')}</ul>`],
+    skill.length && ['Skills to Work On', 'The ones you miss most inside your topics. Pick one to practice', `<ul class="tp">${skill.map((x, i) => row(esc(x.name), x.right, x.n, `data-skill="${i}"`)).join('')}</ul>`],
+    (l => l.length && ['Performance Indicators', 'Every one you have tried, weakest first', `<details class="fold"><summary>${many(l.length, 'indicator')}</summary><ul class="tp">${l.slice(0, 100).map(r => row(esc(r.name), r.right, r.n)).join('')}</ul></details>`])(piRows(scored(), sessions(), piLabel)),
+    conf.length > 1 && ['How Often You Were Right', 'By how sure you said you were', `<ul class="tp">${conf.map(([c, k, n]) => row(c[0].toUpperCase() + c.slice(1), k, n)).join('')}</ul>`],
   ])}</div></div>
   </div></section>`;
   document.querySelectorAll('[data-skill]').forEach(b => b.onclick = () => { const x = skill[+b.dataset.skill]; startSession({ mode: 'mixed', n: Math.min(20, x.ids.length), only: new Set(x.ids), label: x.name }); });
@@ -1325,55 +1323,75 @@ function viewProgress() {
 // ---------------------------------------------------------------------------
 // Data: backup, restore, status
 // ---------------------------------------------------------------------------
+// Each person picks their own keys. None are set until they do.
+const KEY_ACTIONS = [['a', 'Pick A'], ['b', 'Pick B'], ['c', 'Pick C'], ['d', 'Pick D'], ['unsure', 'Check as Unsure'], ['guess', 'Check as a Guess'], ['skip', 'Skip'], ['flag', 'Flag']];
+const keys = () => S.meta.settings.keys || {};
+const keyName = k => k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k;
+function bindKeys() {
+  const set = (action, key) => {
+    const next = Object.fromEntries(Object.entries(keys()).filter(([a, k]) => a !== action && k !== key)); // a key does one thing
+    if (key) next[action] = key;
+    S.meta.settings.keys = next; saveMeta(S.meta.settings);
+    const y = scrollY; viewData(); scrollTo(0, y); $(`[data-key="${action}"]`).focus({ preventScroll: true });
+  };
+  document.querySelectorAll('[data-key]').forEach(b => {
+    let was = null;
+    const stop = () => { if (was !== null) { b.innerHTML = was; was = null; b.classList.remove('primary'); } };
+    b.onclick = () => { if (was === null) { was = b.innerHTML; b.textContent = 'Press a Key'; b.classList.add('primary'); } };
+    b.onblur = stop;
+    b.onkeydown = e => {
+      if (was === null || ['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'Enter'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === 'Escape') return stop();
+      set(b.dataset.key, ['Backspace', 'Delete'].includes(e.key) ? '' : e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    };
+  });
+}
 function viewData() {
   main.innerHTML = `
   <section class="band"><div class="wrap settings">
-    <h1>Your profile</h1>
+    <h1>Your Profile</h1>
     ${PROFILE.html()}
-    <div class="panel">
-      <h2 id="hk">Hotkeys</h2>
-      <p>Answer questions from the keyboard. Enter always checks your answer as Sure and moves on.</p>
-      <div class="seg" role="group" aria-labelledby="hk">${[['', 'Off'], ['1', 'On']].map(([v, l]) => `<button class="btn" data-hotkeys="${v}" aria-pressed="${!!S.meta.settings.hotkeys === !!v}">${l}</button>`).join('')}</div>
-      <dl class="hotkeys" ${S.meta.settings.hotkeys ? '' : 'hidden'}><dt>A to D, or 1 to 4</dt><dd>Pick an answer</dd><dt>U or G</dt><dd>Check it as unsure or a guess</dd><dt>S</dt><dd>Skip the question</dd><dt>F</dt><dd>Flag the question</dd></dl>
+    <div class="panel keys">
+      <h2>Hotkeys</h2>
+      <p>Click a box, then press the key you want for it. Escape cancels and Backspace clears. Enter always checks your answer as Sure and moves on.</p>
+      <ul class="keylist">${KEY_ACTIONS.map(([a, label]) => `<li><span>${label}</span><button type="button" class="btn small" data-key="${a}" aria-label="Key for ${label}: ${keys()[a] ? keyName(keys()[a]) : 'not set'}">${keys()[a] ? keyName(keys()[a]) : '<em>Set Key</em>'}</button></li>`).join('')}</ul>
     </div>
     <div class="panel">
-      <h2 id="sec-account">Where it's saved</h2>
+      <h2 id="sec-account">Where It's Saved</h2>
       <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
-      <p class="row"><a class="btn" href="#chapter">Your chapter</a><a class="btn" href="#tutoring">Tutoring</a>${S.me.admin ? '<a class="btn" href="#reports">Reported questions</a>' : ''}${S.me.admin ? '<a class="btn" href="#people">See who has signed in</a>' : ''}<button class="btn" id="signout">Sign out</button></p>
+      <p class="row"><button class="btn" id="signout">Sign Out</button></p>
     </div>
+    ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reported Questions</a><a class="btn" href="#people">See Who Has Signed In</a></p></div>` : ''}
     <div class="panel">
-      <h2>Use it without internet</h2>
+      <h2>Use It Without Internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
       <p>On a phone, add GetGlass to your home screen: open it in your browser, tap Share (iPhone) or the menu (Android), then <b>Add to Home Screen</b>. Open it from there once with internet and sign in. After that you can practice and see your progress anywhere.</p>
       <p>Answers you give offline are saved on that device and go to your account the next time you open GetGlass with internet. Sign out to clear the saved copy.</p>
     </div>
     <div class="panel">
-      <h2>Back up</h2>
+      <h2>Back Up</h2>
       <p>A backup holds your saved questions, edits, attempts and notes. The built-in questions load automatically when you sign in. Keep it private: it contains your study materials.</p>
-      <p class="row"><button class="btn primary" id="export">Download backup</button><button class="btn" id="copy">Copy backup</button></p>
+      <p class="row"><button class="btn primary" id="export">Download Backup</button><button class="btn" id="copy">Copy Backup</button></p>
       <textarea id="exp-out" rows="4" hidden readonly aria-label="Backup data"></textarea>
     </div>
     <div class="panel">
       <h2>Restore</h2>
       <p>Restoring adds everything from a backup file and replaces items with the same id. Nothing else is deleted.</p>
-      <label for="restore">Choose a backup (.json)</label><input type="file" id="restore" accept=".json,application/json">
+      <label for="restore">Choose a Backup (.json)</label><input type="file" id="restore" accept=".json,application/json">
       ${noteHTML()}
     </div>
     ${S.me.admin ? '' : `<div class="panel danger">
-      <h2>Delete your account</h2>
+      <h2>Delete Your Account</h2>
       <p>This removes your email, saved questions, answers, notes and challenges from the site for good. Download a backup first if you may want them back. Another device you use keeps its copy until you sign out there.</p>
-      <p class="row"><button class="btn" id="erase">Delete my account</button></p>
+      <p class="row"><button class="btn" id="erase">Delete My Account</button></p>
     </div>`}
     <div class="panel"><p class="muted small">A free study site, not made or endorsed by DECA. For practice before competition, not for use during a DECA event.</p></div>
   </div></section>`;
   document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => {
     setTheme(b.dataset.themeSet);
   });
-  document.querySelectorAll('[data-hotkeys]').forEach(b => b.onclick = () => {
-    const on = !!b.dataset.hotkeys; S.meta.settings.hotkeys = on; saveMeta(S.meta.settings);
-    document.querySelectorAll('[data-hotkeys]').forEach(x => x.setAttribute('aria-pressed', !!x.dataset.hotkeys === on));
-    $('.hotkeys').hidden = !on;
-  });
+  bindKeys();
   $('#signout').onclick = signOut;
   PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
   if ($('#erase')) $('#erase').onclick = async e => {
@@ -1384,7 +1402,7 @@ function viewData() {
   };
   const info = $('#offline-state')?.parentElement;
   if (info && !S.me.remember) {
-    info.innerHTML = '<h2>Shared device</h2><p>Your work saves online. Sign out before leaving. After an hour of inactivity, this browser locks and unsaved answers are lost.</p><p>For offline practice, sign out and choose “Remember me” on your own device.</p>';
+    info.innerHTML = '<h2>Shared Device</h2><p>Your work saves online. Sign out before leaving. After an hour of inactivity, this browser locks and unsaved answers are lost.</p><p>For offline practice, sign out and choose “Remember me” on your own device.</p>';
   } else offlineReady().then(ok => { const el = $('#offline-state'); if (el) el.innerHTML = ok ? `<b>Ready.</b> This device can open GetGlass without internet.` : 'Not ready on this device yet. Stay online for a minute, then come back to this page. Private windows can\'t do this.'; });
   const dump = async () => JSON.stringify({ app: 'deca-rms-prep', version: 1, exportedAt: new Date().toString(), data: { questions: (await S.store.all('questions')).filter(keepQuestion), sessions: sessions(), sources: [...S.sources.values()].filter(x => x.origin !== 'included'), meta: Object.values(S.meta) } });
   $('#export').onclick = async () => {
@@ -1404,11 +1422,11 @@ function viewData() {
 async function viewTutoring() {
   const show = html => { if (location.hash === '#tutoring') main.innerHTML = `<section class="band"><div class="wrap narrow"><h1>Tutoring</h1>${html}</div></section>`; };
   show('<p class="muted">Loading…</p>'); let url; try { ({ url } = await api('GET', '/tutoring')); } catch (e) { return show(`<p class="note bad">${esc(e.status === 0 ? 'Booking needs internet.' : e.message)}</p>`); }
-  if (!url) return show(`<p class="lead">One-on-one sessions aren't open yet.</p>${S.me.admin ? '<p class="muted">To open them, set TUTORING_URL in the hosting settings to your booking page.</p>' : '<p>Until then, your topic map shows what to work on.</p>'}<p><a class="btn" href="#topics">Open topic map</a></p>`);
+  if (!url) return show(`<p class="lead">One-on-one sessions aren't open yet.</p>${S.me.admin ? '<p class="muted">To open them, set TUTORING_URL in the hosting settings to your booking page.</p>' : '<p>Until then, your topic map shows what to work on.</p>'}<p><a class="btn" href="#topics">Open Topic Map</a></p>`);
   const weak = weakSkills(scored(), sessions(), 3);
   show(`<p class="lead">Book a one-on-one session with a DECA tutor.</p>
-    ${weak.length ? `<h2>Good things to bring up</h2><ul>${weak.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : ''}
-    <p class="row"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Pick a time</a></p>
+    ${weak.length ? `<h2>Good Things to Bring Up</h2><ul>${weak.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul>` : ''}
+    <p class="row"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Pick a Time</a></p>
     <p class="muted small">Booking opens on another site. If you're under 18, ask a parent or your advisor first. Nothing from GetGlass is sent there.</p>`);
 }
 const TESTS = makeTests({
@@ -1419,9 +1437,12 @@ const TESTS = makeTests({
 const GOAL = makeGoal({ S, $, esc, saveMeta });
 const BOARD = makeBoard({ S, $, esc, save: board => editMeta('settings', { board }), redraw: () => route() });
 const PAIRS_PAGE = makePairs({ $, main, esc });
+const HISTORY = makeHistory({ S, main, esc, many, confirmInline, isTest, scoreOf: s => TESTS.scoreOf(s), savePlan: doc => { S.meta.plan = { ...doc, updatedAt: Date.now() }; saveMeta(S.meta.plan); },
+  open: s => { if (!s.endedAt) return resumeSet(s.id); leaveSet(); S.practice = { session: s, showSummary: true }; location.hash = '#practice'; },
+  drop: async id => { if (S.practice?.session.id === id) S.practice = null; try { await S.store.del('sessions', id); S.sessions.delete(id); } catch (e) { toast('Not deleted: ' + (e.message || e.code), true); } } });
 const SOCIAL = makeSocial({ S, $, main, esc, toast, challenge: u => { CHALLENGE.to(u); location.hash = '#challenge'; }, card: () => {
   const set = S.meta.settings, learned = homeStats(scored(), sessions()).learned, run = streak(sessions(), goalFor(note().p), new Date(), !!set.freeze).days, answered = sessions().flatMap(s => s.items || []).filter(i => i.choice).length;
-  return { name: set.nick || '', bio: set.bio || '', event: set.event || '', face: set.face || '', photo: set.photo || '', streak: run, answered, badges: [run >= 7 && '7 day streak', run >= 30 && '30 day streak', answered >= 100 && '100 answered', answered >= 1000 && '1,000 answered', learned >= 500 && '500 learned'].filter(Boolean) };
+  return { name: set.nick || '', bio: set.bio || '', event: set.event || '', photo: set.photo || '', streak: run, answered, badges: [run >= 7 && '7 day streak', run >= 30 && '30 day streak', answered >= 100 && '100 answered', answered >= 1000 && '1,000 answered', learned >= 500 && '500 learned'].filter(Boolean) };
 } });
 // Everything the achievements are worked out from.
 function awardStats() {
