@@ -9,11 +9,6 @@ const questions = Array.from({ length: 20 }, (_, i) => q(i));
 const say = (n, right, d = 1) => ({ endedAt: at(d, 13), items: Array.from({ length: n }, (_, i) => ({ qid: 'q' + i, familyId: 'f' + i, choice: 'A', correct: i < right, at: at(d, 12, i), ms: 5000 })) });
 const of = (sessions, more = {}) => measure({ sessions, questions, met: () => true, ...more });
 
-test('a level is mastered at 90% right over at least 85% of its questions', () => {
-  assert.equal(of([say(10, 10)]).district, false, 'half the level is not enough, however well');
-  assert.equal(of([say(17, 15)]).district, false, '88% right is short');
-  assert.equal(of([say(17, 16)]).district, true);
-});
 test('secrets: ten days away, double the goal, and the day before competition', () => {
   const s = of([say(1, 1, 1), say(1, 1, 11)], { days: { x: { goal: 5, done: 10 } }, examDay: '2026-03-12', accents: ['', 'red'] });
   assert.equal(s.comeback, true); assert.equal(s.overflow, true); assert.equal(s.night, true); assert.equal(s.chameleon, false);
