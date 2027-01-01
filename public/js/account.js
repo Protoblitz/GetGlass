@@ -23,7 +23,7 @@ const logo = () => $('.brand .logo').outerHTML;
 // The homepage: what the site is for, what it looks like, and how to start. The pictures of it are drawn here with example numbers.
 const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
 const meter = (name, pct) => `<li><span>${name}</span><b>${pct}%</b><i><i style="width:${pct}%"></i></i></li>`;
-const task = (name, tag, time) => `<li><span class="box"></span><span><b>${name}</b><small><em>${tag}</em>${time}</small></span><span class="pillbtn">Start</span></li>`;
+const task = (name, tag, time) => `<li><span class="box"></span><span><b>${name}</b><small><em>${tag}</em>${time}</small></span><a class="pillbtn" href="#signin" tabindex="-1">Start</a></li>`;
 const STEPS = [
   ['Take a Mock Test', 'See a predicted score and the topics costing you the most points.',
     `<div class="mock"><small>Predicted Score</small><p class="num">82<span>/100</span></p><small>Focus Next</small><ul class="meters">${meter('Selling', 58)}${meter('Promotion', 72)}${meter('Pricing', 81)}</ul></div>`],
@@ -47,14 +47,14 @@ const FAQ = [
   ['Is this made by DECA?', 'No. GetGlass is not made or endorsed by DECA.'],
 ];
 function homePage() {
-  const start = '<a class="btn dark" href="#try">Start Practicing Free</a>';
+  const start = '<a class="btn dark" href="#signin">Start Practicing Free</a>';
   const jump = (id, label) => `<button type="button" data-to="${id}">${label}</button>`;
   main.innerHTML = `<div class="land">
     <div class="lnav"><p class="mark">${logo()}GetGlass</p><div class="links">${jump('steps', 'How It Works')}${jump('roleplay', 'Roleplay')}${jump('faq', 'FAQ')}</div>
       <div class="acct"><a class="btn soft" href="#signin">Log In</a><a class="btn dark" href="#signin">Sign Up</a></div></div>
     <section class="hero"><h1>See where you stand in <span>20 questions.</span></h1>
       <p class="sub">Start with 20 DECA practice questions and see why each answer is right or wrong.</p>
-      <p class="try"><a class="btn dark" href="#try">Start the 20 Questions</a></p><p class="fine">No sign-up needed. Guests get every question.</p>
+      <p class="try"><a class="btn dark" href="#signin">Start the 20 Questions</a></p><p class="fine">No sign-up needed. Guests get every question.</p>
       <div class="peek" role="img" aria-label="An example question and the explanation of its answer">
         <div class="shot"><p class="tag">Promotion</p><p>A bakery gives a free cookie to anyone who buys a coffee this weekend. What kind of promotion is this?</p>
           <ul><li class="on"><i>A</i>Sales promotion</li><li><i>B</i>Publicity</li><li><i>C</i>Institutional advertising</li><li><i>D</i>Personal selling</li></ul></div>
