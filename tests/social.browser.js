@@ -19,7 +19,7 @@ const shot = async (p, n) => { if (OUT) await p.screenshot({ path: `${OUT}/y-${n
 const play = async (p, key) => { for (let i = 0; i < 10; i++) { await p.click(`.choice[data-k=${key}]`); if (i === 4) { await p.reload(); await p.waitForSelector('.choice.picked'); assert.match(await p.innerText('.qhead'), /5 of 10/); } await p.click('#next'); } await p.waitForSelector('.scores'); };
 
 const a = await person(); await a.goto(U);
-assert.equal(await a.evaluate(async () => (await fetch('/api/bank')).status), 401);
+assert.equal(await a.evaluate(async () => (await fetch('/api/bank')).status), 200); // guests study the bank too
 await login(a, 'sam'+t+'@example.com');
 await a.goto(U + '#bank'); await a.reload();
 const count = async page => {

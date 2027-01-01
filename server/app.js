@@ -190,7 +190,9 @@ const routes = {
     return chapterOf(me);
   } },
 
-  'GET /bank': { async run() {
+  // Guests study the whole bank too. The limit only slows someone fetching it over and over.
+  'GET /bank': { open: true, async run({ me, req }) {
+    if (!me) await limit('bank:' + ipOf(req), 300, 15);
     return readBank();
   } },
 

@@ -23,7 +23,7 @@ export function makeRoleplay(app) {
   async function view() {
     level ||= COMPETITION.level;
     if (!R && S.me.remember) { try { R = JSON.parse(sessionStorage.getItem(KEY)) || null; } catch (e) { /* nothing kept */ } }
-    if (ai === null) { ai = false; api('GET', '/roleplay').then(d => { ai = !!d.ai; if (ai && here() && (!R || R.stage === 'read') && !look && !quiz) view(); }).catch(() => { ai = null; }); }
+    if (ai === null && !S.me.guest) { ai = false; api('GET', '/roleplay').then(d => { ai = !!d.ai; if (ai && here() && (!R || R.stage === 'read') && !look && !quiz) view(); }).catch(() => { ai = null; }); }
     if (quiz) return ask(); if (look) return result(look); if (R) return stage(); if (adding) return add();
     const done = tries(), list = all().filter(s => s.level === level), next = nextUp(all(), done, level), best = id => Math.max(-1, ...done.filter(t => t.scenario.id === id).map(t => t.total));
     page(`${tabs('roleplay')}
