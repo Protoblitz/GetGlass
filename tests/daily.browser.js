@@ -20,17 +20,17 @@ for (const [w, h] of [[1280, 800], [390, 700]]) {
 
   await p.goto(U + '#try'); await p.waitForSelector('.choice');
   await p.click('.choice'); await p.click('[data-sure="sure"]'); await report('learning');
-  await open('#home'); await p.waitForSelector('a[href="#daily"].btn');
-  assert.match(await p.innerText('main'), /Study[\s\S]*Daily ICDC[\s\S]*Not yet/, at);
-  const studied = await p.locator('.streakw').first().innerText(); await p.locator('a[href="#daily"].btn').scrollIntoViewIfNeeded(); await shot('widget');
-  await p.click('a[href="#daily"].btn'); await p.waitForSelector('.daily .choice');
+  await open('#home'); await p.waitForSelector('.streakw a[href="#daily"]');
+  assert.match(await p.innerText('main'), /Study[\s\S]*Daily ICDC[\s\S]*Answer today/, at);
+  const studied = await p.locator('.streakw').first().innerText(); await p.locator('.streakw a[href="#daily"]').scrollIntoViewIfNeeded(); await shot('widget');
+  await p.click('.streakw a[href="#daily"]'); await p.waitForSelector('.daily .choice');
   const stem = await p.innerText('.daily .stem');
   await p.click('.daily .choice'); await p.waitForSelector('.daily [role=status]'); await shot('daily');
   assert.match(await p.innerText('.daily .streakw'), /1 day/, at);
   await open('#daily'); await p.waitForSelector('.daily [role=status]');
   assert.equal(await p.innerText('.daily .stem'), stem, `${at}: the same question all day`);
   assert.equal(await p.locator('.daily .choice:not([disabled])').count(), 0, `${at}: one try`);
-  await open('#home'); await p.waitForSelector('a[href="#daily"].btn');
+  await open('#home'); await p.waitForSelector('.streakw a[href="#daily"]');
   assert.match(await p.innerText('main'), /Daily ICDC\s+Done/, at);
   assert.equal(await p.locator('.streakw').first().innerText(), studied, `${at}: the daily answer leaves the study streak alone`);
 

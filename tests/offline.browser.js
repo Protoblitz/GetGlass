@@ -118,7 +118,7 @@ try {
   else if (part === 'back' || part === 'off') {
     const [name, dir] = part === 'off' ? ['off switch', off] : ['older version with no sw.js', old];
     await stop(); await serve(v2); await leave(p); await p.goto(URL_); await p.waitForFunction(() => globalThis.V === 2, null, { timeout: 15000 }); await ready(p); await home(p);
-    await stop(); await serve(dir); await p.reload(); await p.waitForTimeout(2500); await p.reload(); await home(p);
+    await stop(); await serve(dir); await p.reload(); await p.waitForTimeout(2500); await leave(p); await p.goto(URL_); await home(p); // reloading in place can hang while the worker goes
     assert.ok((await ver(p)) !== '2');
     assert.equal(await p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())), false);
     assert.equal((await server(p)).filter(d => d[0] === 'questions').length, 30); ok(name + ': back to normal on the second visit, study data intact');

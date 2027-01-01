@@ -615,8 +615,7 @@ function viewToday() {
 function streaks(days, t) {
   const log = S.meta.settings.daily, done = answeredToday(log);
   const row = (n, name, note) => `<div class="streakw f-${tier(n).key}">${flame(n, 'huge')}<p><b>${name}</b><small>${note}</small></p><b class="big" aria-label="${many(n, 'day')}">${n}</b></div>`;
-  return `<h2 class="two">Streaks</h2>${row(days, 'Study', t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal}` : many(days, 'day'))}${row(dailyStreak(log), 'Daily ICDC', done ? 'Done' : 'Not yet')}
-    <p><a class="btn ${done ? '' : 'primary '}small" href="#daily">${done ? 'See Daily' : 'Answer Daily'}</a></p>`;
+  return `<h2 class="two">Streaks</h2>${row(days, 'Study', t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal}` : many(days, 'day'))}${row(dailyStreak(log), 'Daily ICDC', `<a href="#daily">${done ? 'Done. See it' : 'Answer today\'s'}</a>`)}`;
 }
 // The cards under today, in the order and choice made on the profile.
 const weakTopics = () => iaStats(scored(), sessions(), level()).rows.filter(r => r.items && r.bankScorable).sort((a, b) => (a.firstN ? a.firstK / a.firstN : 1) - (b.firstN ? b.firstK / b.firstN : 1) || b.items - a.items).slice(0, 3).map(r => r.ia);

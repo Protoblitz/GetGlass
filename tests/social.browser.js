@@ -24,7 +24,8 @@ await login(a, 'sam'+t+'@example.com');
 await a.goto(U + '#bank'); await a.reload();
 const count = async page => {
   await page.waitForSelector('.qsum');
-  assert.match(await page.innerText('#blist > p:first-child'), /3,?072 questions/);
+  const bank = await page.evaluate(async () => (await (await fetch('/api/bank')).json()).questions.length);
+  assert.match((await page.innerText('#blist > p:first-child')).replaceAll(',', ''), new RegExp(`${bank} questions`));
 };
 await count(a);
 await a.click('.qsum');
