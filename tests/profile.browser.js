@@ -1,4 +1,4 @@
-// The profile, the daily goal on Home, and the search box.
+// The profile and its username, the daily goal on Home, and what goes into a plan.
 // Needs the dev-google server: BASE=http://localhost:3457/ node tests/profile.browser.js
 import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
@@ -13,28 +13,62 @@ await p.evaluate(async email => {
   (await import('/js/device.js')).startDevice({ ...me, session, remember });
 }, `profile${Date.now()}@example.com`);
 await p.reload(); await p.waitForSelector('body.in');
-await p.goto(U + '#data'); await p.fill('#pname', '  Sam   Lee '); await p.press('#pname', 'Tab'); await p.fill('#pdaily', '7'); await p.press('#pdaily', 'Tab'); await p.waitForSelector('#toast.show');
+await p.goto(U + '#data'); await p.fill('#pname', '  Sam   Lee '); await p.press('#pname', 'Tab'); await p.waitForSelector('#toast.show'); await p.goto(U + '#data'); await p.waitForSelector('#pname');
 await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('#pname');
-assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.inputValue('#pdaily'), '7'); assert.equal(await p.innerText('#who-name'), 'Sam Lee'); assert.equal(await p.innerText('#gear .avatar'), 'S'); console.log('ok  the profile is saved');
+assert.equal(await p.inputValue('#pname'), 'Sam Lee'); assert.equal(await p.innerText('#who-name'), 'Sam Lee'); assert.equal(await p.locator('#sec-study').count(), 0); await p.goto(U + '#plan'); await p.waitForSelector('#study'); assert.equal(await p.locator('#pdaily').count(), 0); await p.goto(U + '#data'); await p.waitForSelector('#pname'); console.log('ok  the profile is saved');
 await p.click('[data-pref=face][data-v="🚀"]'); await p.click('[data-pref=accent][data-v=green]'); await p.click('[data-pref=text][data-v=big]'); await p.click('[data-pref=start][data-v=progress]'); await p.click('[data-switch=graphs]'); await p.waitForTimeout(1500);
 await p.goto(U); await p.waitForURL(/#progress/); await p.waitForSelector('body.in');
-assert.equal(await p.innerText('#gear .avatar'), '🚀'); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.text]), ['green', 'big']);
+assert.equal(await p.evaluate(() => document.querySelector('#gear svg') !== null), true); assert.deepEqual(await p.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.text]), ['green', 'big']);
 await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.equal(await p.locator('.gfx').count(), 0); console.log('ok  picture, color, text size, start page and Home choices stick');
-await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.match(await p.innerText('main'), /0 of 7 answered/); console.log('ok  Home shows the daily goal');
+await p.goto(U + '#today'); await p.waitForSelector('main h1'); assert.match(await p.innerText('main'), /0 answered/); console.log('ok  Home shows what was answered');
 await p.goto(U + '#chapter'); await p.waitForSelector('#aname'); assert.equal(await p.inputValue('#aname'), 'Sam Lee'); console.log('ok  the name is filled in for a chapter');
-const shown = () => p.evaluate(() => document.querySelector('#palette').open);
-await p.goto(U + '#today'); await p.keyboard.press('Control+k'); assert.equal(await shown(), true);
-await p.keyboard.type('progress'); await p.keyboard.press('Enter'); await p.waitForURL(/#progress/); assert.equal(await shown(), false); console.log('ok  search goes to a page');
-await p.click('#find'); await p.keyboard.press('Escape'); assert.equal(await shown(), false); assert.equal(await p.evaluate(() => document.activeElement.id), 'find'); console.log('ok  Escape closes it and gives focus back');
-await p.click('#find'); await p.keyboard.type('keyboard'); await p.keyboard.press('Enter'); assert.match(await p.innerText('#palette'), /Keyboard shortcuts/); await p.keyboard.press('Escape');
-await p.keyboard.press('?'); assert.equal(await shown(), true); await p.keyboard.press('Escape'); console.log('ok  the shortcut list opens');
-await p.click('#find'); await p.keyboard.type('which'); await p.locator('#palette li', { hasText: 'Question' }).first().click(); await p.waitForSelector('#bq'); assert.ok((await p.inputValue('#bq')).length > 5); console.log('ok  a question opens in the bank');
-await p.setViewportSize({ width: 375, height: 700 }); await p.click('#find'); assert.equal(await shown(), true);
-assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({ path: process.env.SHOT || '/dev/null', type: 'png' }).catch(() => {}); console.log('ok  search works on a phone');
+await p.goto(U + '#data'); await p.waitForSelector('#puser');
+const handle = 'sam' + Date.now().toString().slice(-8);
+await p.fill('#puser', '@' + handle.toUpperCase()); await p.press('#puser', 'Tab'); await p.waitForFunction(h => document.querySelector('#who-user').textContent === '@' + h, handle);
+await p.fill('#puser', 'a b'); await p.press('#puser', 'Tab'); await p.waitForFunction(() => /3 to 20/.test(document.querySelector('#puser-say').textContent));
+await p.fill('#pbio', 'Going to ICDC'); await p.press('#pbio', 'Tab'); await p.fill('#pschool', 'Central High'); await p.press('#pschool', 'Tab'); await p.click('[data-pref=grade][data-v="11"]'); 
+const png = await p.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
+const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('#pphoto')]); await chooser.setFiles({ name: 'me.png', mimeType: 'image/png', buffer: png }); await p.waitForSelector('.who img.avatar'); await p.waitForTimeout(1500);
+await p.reload(); await p.waitForSelector('.who img.avatar'); await p.waitForFunction(h => document.querySelector('#puser').value === h, handle);
+assert.match(await p.innerText('.card'), /Central High · Grade 11[\s\S]*Going to ICDC/); console.log('ok  username, photo and details are saved');
+assert.equal(await p.locator('.flamecard .flame').count(), 1); assert.equal(await p.locator('.badges li').count(), 20); assert.equal(await p.locator('#pfp').count(), 1); assert.ok(await p.locator('.heat i').count() > 360);
+const knob = await p.locator('[data-switch=calm]').boundingBox(); assert.ok(Math.abs(knob.width / knob.height - 40 / 24) < .05, 'the toggle keeps its shape'); console.log('ok  flame, achievements, study calendar and toggles');
+assert.equal(await p.locator('#gear svg').count(), 1); assert.equal(await p.locator('#find, #palette').count(), 0); console.log('ok  three icons, no search');
 await p.setViewportSize({ width: 1280, height: 800 }); await p.goto(U + '#plan'); await p.waitForSelector('.incl');
 const total = () => p.innerText('.inplan b'), every = await total();
 await p.click('[data-group=District]'); const district = await total(); assert.notEqual(district, every);
 await p.click('[data-group=ICDC]'); assert.notEqual(await total(), district); await p.click('.picks3 input[value=full]'); await p.waitForTimeout(800);
+await p.reload(); await p.waitForSelector('.incl'); assert.equal(await p.isChecked('[data-group=District]'), false, 'nothing is saved until Save plan');
+await p.click('[data-group=District]'); await p.click('[data-group=ICDC]'); await p.click('.picks3 input[value=full]'); await p.click('#saveplan'); await p.waitForTimeout(800);
 await p.reload(); await p.waitForSelector('.incl'); assert.equal(await p.isChecked('[data-group=District]'), true); assert.equal(await p.isChecked('[data-group=all]'), false); console.log('ok  the plan keeps what goes in');
 await p.goto(U + '#today'); await p.waitForSelector('.cup'); assert.ok((await p.locator('.cup').boundingBox()).width >= 160); assert.match(await p.innerText('.cup'), /full/); console.log('ok  the glass is large and says how full it is');
+await p.click('#drill'); await p.waitForSelector('.choice'); await p.click('.choice >> nth=1'); await p.click('[data-sure=sure]'); await p.waitForSelector('#why');
+if (await p.locator('[data-why]').count()) { await p.click('[data-why=read]'); assert.equal(await p.getAttribute('[data-why=read]', 'aria-pressed'), 'true'); }
+await p.goto(U + '#today'); await p.waitForSelector('.board'); console.log('ok  the weak-topic drill and the reason for a miss');
+await p.goto(U + '#data'); await p.click('[data-switch=focus]'); await p.click('[data-pref=glass][data-v=gold]'); await p.waitForTimeout(1200);
+await p.setViewportSize({ width: 1280, height: 1800 }); await p.goto(U + '#today'); await p.click('#bedit');
+const spot = id => p.locator(`[data-w=${id}]`).evaluate(el => ['--x', '--y', '--w', '--h'].map(k => +el.style.getPropertyValue(k)));
+const was = await spot('countdown'), grip = await p.locator('[data-grab=countdown]').boundingBox(), to = await p.locator('[data-w=today]').boundingBox();
+await p.mouse.move(grip.x + 10, grip.y + 10); await p.mouse.down(); await p.mouse.move(to.x + 20, to.y + 20, { steps: 12 }); await p.mouse.up();
+assert.notDeepEqual(await spot('countdown'), was); assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]);
+const corner = await p.locator('[data-sizer=quick][data-corner=se]').boundingBox(), narrow = (await spot('quick')).slice(2);
+await p.mouse.move(corner.x + 16, corner.y + 16); await p.mouse.down(); await p.mouse.move(corner.x + 450, corner.y + 160, { steps: 12 }); await p.mouse.up();
+const size = (await spot('quick')).slice(2); assert.ok(size[0] > narrow[0] && size[1] > narrow[1], `resized ${narrow} to ${size}`); for (const [c, dx, dy] of [['nw', -450, -150], ['ne', 450, -150], ['sw', -450, 150]]) {
+  const was = (await spot('quick')).join(), g = await p.locator(`[data-sizer=quick][data-corner=${c}]`).boundingBox();
+  await p.mouse.move(g.x + 14, g.y + 14); await p.mouse.down(); await p.mouse.move(g.x + 14 - dx / 2, g.y + 14 - dy / 2, { steps: 8 }); await p.mouse.up();
+  assert.notEqual((await spot('quick')).join(), was, `the ${c} corner resizes`);
+}
+await p.click('[data-drop=score]'); assert.equal(await p.locator('[data-w=score]').count(), 0);
+await p.focus('[data-grab=streak]'); const before = await spot('streak'); await p.keyboard.press('ArrowRight'); assert.notDeepEqual(await spot('streak'), before);
+const kept = (await spot('quick')).slice(2); await p.click('#bdone'); await p.waitForTimeout(1500); await p.reload(); await p.waitForSelector('.board');
+assert.deepEqual((await spot('countdown')).slice(0, 2), [1, 1]); assert.deepEqual((await spot('quick')).slice(2), kept); assert.equal(await p.locator('[data-w=score]').count(), 0);
+await p.click('#bedit'); await p.click('[data-add=score]'); assert.equal(await p.locator('[data-w=score]').count(), 1); await p.click('#breset'); await p.click('#bdone');
+await p.setViewportSize({ width: 1280, height: 800 }); assert.equal(await p.evaluate(() => document.documentElement.dataset.glass), 'gold'); console.log('ok  Home widgets drag, resize, hide, come back and stay put');
+await p.goto(U + '#pairs'); await p.click('[data-term] >> nth=0'); await p.click('#next'); assert.match(await p.innerText('main'), /2 of 14/); console.log('ok  confusing pairs');
+await p.goto(U + '#plan'); await p.fill('#mixname', 'Mine'); await p.click('#keepmix'); await p.click('[data-group=all]'); await p.click('[data-preset="0"]'); assert.equal(await p.isChecked('[data-group=District]'), true); console.log('ok  a saved plan mix comes back');
+await p.goto(U + '#test'); await p.click('#examday'); await p.waitForSelector('.clock'); assert.equal(await p.locator('#quit').count(), 0); console.log('ok  exam day has no Exit button');
+await p.click('#sections a[href="#who"]'); await p.waitForSelector('#wpub'); await p.click('#wpub'); await p.waitForSelector(`.people a[href="#who/${handle}"]`);
+await p.fill('#pfind', 'zzzznobody'); await p.waitForFunction(() => /Nobody matches/.test(document.querySelector('#plist').textContent));
+await p.fill('#pfind', handle); await p.click(`.people a[href="#who/${handle}"]`); await p.waitForSelector('.stats'); assert.match(await p.innerText('main'), /Edit your profile/); console.log('ok  People lists a public profile and opens it');
+await p.goto(U + '#chapter'); await p.fill('#cname', 'Central DECA'); await p.click('#make'); await p.waitForSelector('#settask'); await p.fill('#tdue', '2027-01-20'); await p.click('#settask'); await p.waitForSelector('#cleartask'); console.log('ok  an advisor sets an assignment');
 assert.deepEqual(errors, []); await b.close();
