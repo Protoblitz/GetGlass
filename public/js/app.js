@@ -243,10 +243,10 @@ async function boot() {
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
   // Someone brand new is shown around first, once. An invite or a link to a page goes straight there.
   const tour = !sessions().length && !S.meta.settings.toured && ['', '#home', '#sample'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
-  if (guest && !sessions().length && !tour) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
+  if (guest && !sessions().length && !tour && !S.meta.settings.toured) { await GUESTS.start(); if (S.practice) return; } // without a tour, the button opens the first question right away
   if (location.hash === '#sample') history.replaceState(null, '', '#home');
   route();
-  if (tour) beginTour(() => { if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true }); });
+  if (tour) beginTour(() => main.focus({ preventScroll: true }));
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
 }
 
@@ -509,7 +509,7 @@ function route() {
   if (INTRO?.required && name !== 'signin' && name !== (INTRO.stage === 'site' ? 'home' : 'sample')) { history.replaceState(null, '', INTRO.stage === 'site' ? '#home' : '#sample'); return route(); }
   if (INTRO && !INTRO.required && name !== 'sample' && INTRO.stage === 'sample') INTRO = null;
   fn(); CHAPTER.send();
-  if (INTRO?.stage === 'site' && name === 'home') introTour('site', HOME_STOPS, S.me.guest ? 'Start Practicing' : 'Done', endIntro);
+  if (INTRO?.stage === 'site' && name === 'home') introTour('site', HOME_STOPS, 'Done', endIntro);
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.

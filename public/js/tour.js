@@ -64,10 +64,21 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
     tip.dataset.side = side;
     if (r) tip.style.setProperty('--arrow', Math.max(12, Math.min(r.top + r.height / 2 - y - 8, h - 28)) + 'px');
   }
+  // The page can still be sliding in, scrolling or redrawing, so the highlight follows its target every frame.
+  let seen = '', where = null;
+  const spot = el => { document.querySelector('[data-spot]')?.removeAttribute('data-spot'); target = el; el?.setAttribute('data-spot', ''); };
+  function follow() {
+    if (!box.isConnected) return;
+    if (where && !target?.isConnected) spot(visible(where) || document.querySelector('#menu'));
+    const r = target?.getBoundingClientRect(), now = [r?.left, r?.top, r?.width, r?.height, tip.offsetWidth, tip.offsetHeight, innerWidth, innerHeight].join();
+    if (now !== seen) { seen = now; place(); }
+    requestAnimationFrame(follow);
+  }
   function show() {
     const stop = list[at], isForm = !Array.isArray(stop);
-    const [where, title, text] = isForm ? [null, stop.title, stop.text] : stop;
-    target = where && (visible(where) || document.querySelector('#menu'));
+    const [at_, title, text] = isForm ? [null, stop.title, stop.text] : stop;
+    where = at_;
+    spot(where && (visible(where) || document.querySelector('#menu')));
     form.innerHTML = isForm ? stop.html : '';
     $('.next').disabled = false;
     $('p').removeAttribute('role');
@@ -85,10 +96,10 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
   let done = false;
   function end(skipped) {
     done = true;
-    removeEventListener('resize', place);
     removeEventListener('hashchange', moved);
     if (!box.isConnected) return;
     box.close(); box.remove();
+    document.querySelector('[data-spot]')?.removeAttribute('data-spot');
     onEnd(skipped === true);
   }
   // The Back button leaves the tour, or is undone when the tour is required.
@@ -110,9 +121,9 @@ export function startTour({ stops, cards = [], required = false, menu = true, la
   box.addEventListener('close', () => { if (required && !done && box.isConnected) box.showModal(); });
   box.addEventListener('keydown', e => { e.stopPropagation(); if (required && e.key === 'Escape') e.preventDefault(); }); // study hotkeys stay off behind the tour
   $('.tskip').hidden = required;
-  addEventListener('resize', place);
   addEventListener('hashchange', moved);
   document.body.append(box);
   box.showModal();
   show();
+  requestAnimationFrame(follow);
 }
