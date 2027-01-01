@@ -1,6 +1,7 @@
 // The API handles sign-in, study sync, chapter activity and role-play grading.
 // Study records belong to the signed-in account, even if a different account is open in an old tab.
 import { readBank } from './bank.js';
+import { isPreview, preview } from './preview.js';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
 import { sha256, newToken, googleIdentity, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS, IDLE_SECONDS } from './auth.js';
@@ -488,6 +489,7 @@ export default async function handler(req, res) {
   };
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (isPreview(process.env)) return send(...preview(req.method, url.pathname.replace(/^\/api/, '')));
     const route = routes[`${req.method} ${url.pathname.replace(/^\/api/, '')}`];
     if (!route) throw new Http(404, 'Not found.');
     if (req.method !== 'GET') {

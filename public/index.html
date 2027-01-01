@@ -490,6 +490,9 @@ h2.two{margin-bottom:6px}h2.two~.streakw+.streakw{margin-top:6px;padding-top:6px
 .daily .stem{margin:18px 0}.daily .choices{display:grid;gap:10px}
 #reportbox{width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;border:0;border-radius:16px;padding:20px;background:var(--field);color:var(--ink);box-shadow:0 12px 34px rgb(0 0 0/.35)}#reportbox::backdrop{background:rgb(0 0 0/.4)}#reportbox h2{margin:0 0 12px;font-size:19px}#reportbox input[type=text],#sec-feedback textarea{width:100%;box-sizing:border-box;margin-top:12px}
 .pickone input{flex:none;width:14px;height:14px;min-height:0;margin:0;padding:0;accent-color:var(--acc)}.pickone:has(:checked){border-color:var(--acc);background:var(--sel)}
+/* Short windows with a mouse: tighten the side menu so it doesn't need to scroll. */
+@media(min-width:700px) and (max-height:960px) and (pointer:fine){.in header .brand{padding-bottom:8px}.in header .grp{margin:8px 0 2px}.in header nav a{min-height:30px!important}.in header .side{padding-top:4px}}
+@media(min-width:700px) and (max-height:700px) and (pointer:fine){.in header .grp{margin:4px 0 0;font-size:11px}.in header nav a{min-height:26px!important;font-size:14px}}
 </style>
 <script src="/js/tables.js"></script>
 </head>
