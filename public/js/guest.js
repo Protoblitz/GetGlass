@@ -43,18 +43,18 @@ export const followTabs = () => addEventListener('storage', e => { if (e.key ===
 
 export function makeGuest({ S, $, main, esc, many, questions, sessions, confirmInline, waitingSets, resumeSet, startSession, trySamples, forgetHere }) {
   const go = () => { const open = waitingSets()[0]; if (open) resumeSet(open.id); else if (!questions().length) trySamples(20); else startSession({ mode: 'mixed', n: 20, label: 'Sample questions' }); };
-  const keep = () => `<div class="panel keep"><h2>Keep your progress</h2>
+  const keep = () => `<div class="panel keep"><h2>Keep Your Progress</h2>
     <p>Your answers are saved only in this browser. If you clear it or switch devices, they're gone. Sign in with Google and they move into your new account, where you can follow a daily plan and challenge friends.</p>
-    <p><a class="btn" href="#signin">Sign in</a></p></div>`;
+    <p><a class="btn" href="#signin">Sign In</a></p></div>`;
   function view() {
     const g = guestScore(questions(), sessions()), open = waitingSets()[0];
     main.innerHTML = `<section class="band"><div class="wrap narrow">
       <h1>${g.answered ? `${g.right} of ${g.answered} right` : 'Sample questions'}</h1>
       <p class="lead">${!g.answered ? 'Twenty questions written for this site, with explanations.' : g.answered < g.total ? `${many(g.total - g.answered, 'question')} left to try.` : `You've tried all ${g.total}.`}</p>
-      <p class="row"><button class="btn primary" id="go">${open ? 'Keep going' : g.answered ? 'Practice again' : 'Start'}</button></p>
-      ${g.topics.length ? `<h2>By topic</h2><div class="bars">${g.topics.map(([k, [c, n]]) => `<div class="brow"><span>${esc(k || 'No topic')}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
+      <p class="row"><button class="btn primary" id="go">${open ? 'Keep Going' : g.answered ? 'Practice Again' : 'Start'}</button></p>
+      ${g.topics.length ? `<h2>By Topic</h2><div class="bars">${g.topics.map(([k, [c, n]]) => `<div class="brow"><span>${esc(k || 'No topic')}</span><span class="track"><i style="width:${c / n * 100}%"></i></span><b>${c}/${n}</b></div>`).join('')}</div>` : ''}
       ${keep()}
-      <p><button class="link" id="wipe">Erase my answers and leave</button></p>
+      <p><button class="link" id="wipe">Erase My Answers and Leave</button></p>
     </div></section>`;
     $('#go').onclick = go;
     $('#wipe').onclick = e => { if (confirmInline(e.target, "Click again. This can't be undone")) forgetHere(); };

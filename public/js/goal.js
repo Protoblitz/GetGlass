@@ -4,8 +4,8 @@ import { COMPETITION, GOALS, localISO, setGoal } from './model.js';
 
 export const LEVELS = Object.keys(GOALS);
 export function makeGoal({ S, $, esc, saveMeta }) {
-  const pick = () => `<fieldset class="goal3"><legend>Getting ready for</legend><div class="chips">${LEVELS.map(l => `<button type="button" class="chip" data-goal="${l}" aria-pressed="${COMPETITION.level === l}">${l}</button>`).join('')}</div>
-    <label class="lbl date">First day of competition<input type="date" id="goaldate" value="${COMPETITION.noDate ? '' : esc(COMPETITION.startDate)}"></label>
+  const pick = () => `<fieldset class="goal3"><legend>Getting Ready For</legend><div class="chips">${LEVELS.map(l => `<button type="button" class="chip" data-goal="${l}" aria-pressed="${COMPETITION.level === l}">${l}</button>`).join('')}</div>
+    <label class="lbl date">First Day of Competition<input type="date" id="goaldate" value="${COMPETITION.noDate ? '' : esc(COMPETITION.startDate)}"></label>
     <p class="muted small">${COMPETITION.level === 'District' ? 'District dates differ by area. Ask your advisor for yours.' : COMPETITION.level === 'ICDC' ? 'ICDC is April 17-20, 2027.' : 'Set to Texas State CDC, February 25-27, 2027. Change it if yours is different.'}</p></fieldset>`;
   function set(change) { Object.assign(S.meta.settings, change); setGoal(S.meta.settings); saveMeta(S.meta.settings); }
   function bind(then) {

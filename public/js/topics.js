@@ -37,12 +37,12 @@ export function makeTopics(app) {
     const practice = (x, label) => app.startSession({ mode: 'mixed', n: Math.min(SET, x.total), only: new Set(x.ids), label });
     main.innerHTML = `
     <section class="band"><div class="wrap">
-      <h1>Topic map</h1>
+      <h1>Topic Map</h1>
       <p class="lead">${many(map.length, 'topic')} and the ${many(skills.length, 'skill')} inside, with the most to gain on the ${esc(exam())} exam first.</p>
       <ul class="keys">${['weak', 'close', 'strong', 'early', 'new'].map(s => `<li><i class="cell ${s}"></i>${SAY[s]} <b>${sum(s)}</b></li>`).join('')}</ul>
-      ${first.length ? `<h2>Work on these first</h2><ul class="list first3">${first.map((t, i) => `<li><button data-first="${i}"><b>${esc(t.ia)}</b><span>${t.n ? `${score(t)} right` : 'Not tried yet'}, ${t.items} of 100 on the exam</span></button></li>`).join('')}</ul>` : ''}
-      <p class="row"><a class="btn small" href="#skills">Skill flashcards</a><a class="btn small" href="#plan">Change level</a></p>
-      <h2 class="all">All topics</h2>
+      ${first.length ? `<h2>Work on These First</h2><ul class="list first3">${first.map((t, i) => `<li><button data-first="${i}"><b>${esc(t.ia)}</b><span>${t.n ? `${score(t)} right` : 'Not tried yet'}, ${t.items} of 100 on the exam</span></button></li>`).join('')}</ul>` : ''}
+      <p class="row"><a class="btn small" href="#skills">Skill Flashcards</a><a class="btn small" href="#plan">Change Level</a></p>
+      <h2 class="all">All Topics</h2>
       <input type="search" id="find" placeholder="Find a topic or skill" aria-label="Find a topic or skill" value="${esc(find)}">
       ${map.map((t, i) => `<section class="slip topic" data-t="${i}"><details class="fold" ${open.has(t.ia) ? 'open' : ''}><summary>${esc(t.ia)}<small>${t.items ? `${t.items} of 100 on the exam` : `Not on the ${esc(exam())} exam`}${t.n ? `, ${score(t)} right` : ''}</small><span class="cells" aria-hidden="true">${t.skills.filter(k => k.pi).map(k => `<i class="cell ${k.s}"></i>`).join('')}</span></summary>
         <ul class="tp">${t.skills.map((k, j) => `<li><button data-k="${i},${j}" aria-label="${esc(`${k.name}. ${SAY[k.s]}${k.n ? `, ${score(k)} right` : ''}. Practice ${many(Math.min(SET, k.total), 'question')}.`)}"><b>${esc(k.name)}</b><em class="st ${k.s}">${SAY[k.s]}</em><span>${score(k) || many(k.total, 'question')}</span></button></li>`).join('')}</ul></details><button class="btn small" data-go="${i}" aria-label="Practice ${esc(t.ia)}">Practice</button></section>`).join('')}
@@ -66,6 +66,6 @@ export function makeTopics(app) {
     if (find) show();
   }
   // The row on Progress.
-  function link() { const n = topicMap(scored(), app.sessions(), level()).flatMap(t => t.skills).filter(k => k.pi && k.s === 'weak').length; return `<li><a href="#topics"><b>Topic map</b><span>${n ? `${many(n, 'skill')} to work on` : 'Every topic and skill'}</span></a></li>`; }
+  function link() { const n = topicMap(scored(), app.sessions(), level()).flatMap(t => t.skills).filter(k => k.pi && k.s === 'weak').length; return `<li><a href="#topics"><b>Topic Map</b><span>${n ? `${many(n, 'skill')} to work on` : 'Every topic and skill'}</span></a></li>`; }
   return { view, link };
 }

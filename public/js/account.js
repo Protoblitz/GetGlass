@@ -31,7 +31,7 @@ export function askSignIn() {
       }
       document.body.classList.add('signed-out'); // no header: the page shows the logo itself
       document.body.classList.toggle('home', home);
-      if (home) main.innerHTML = `<section class="hero"><p class="mark">${logo()}GetGlass</p><h1>Your next trophy starts here</h1><p class="sub">DECA exam and roleplay practice, all in one place.</p><div class="go"><a class="btn primary" href="#signin">Start Studying</a><p class="try"><a class="btn" href="#try">Try without an account</a></p></div><p class="fine">Free with a Google account. Not made or endorsed by DECA.</p><div class="shelf">${logo().repeat(7)}</div></section>`;
+      if (home) main.innerHTML = `<section class="hero"><p class="mark">${logo()}GetGlass</p><h1>Your Next Trophy Starts Here</h1><p class="sub">DECA exam and roleplay practice, all in one place.</p><div class="go"><a class="btn primary" href="#signin">Start Studying</a><p class="try"><a class="btn" href="#try">Try Without an Account</a></p></div><p class="fine">Free with a Google account. Not made or endorsed by DECA.</p><div class="shelf">${logo().repeat(7)}</div></section>`;
       else signInPage(me => { removeEventListener('hashchange', draw); document.body.classList.remove('signed-out'); history.replaceState(null, '', '#today'); res(me); });
     };
     addEventListener('hashchange', draw);
@@ -40,7 +40,7 @@ export function askSignIn() {
 }
 
 function signInPage(done) {
-  main.innerHTML = `<section class="signin">${logo()}<h1>Sign in</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  main.innerHTML = `<section class="signin">${logo()}<h1>Sign In</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
     <label class="remember"><input type="checkbox" id="remember"> Remember me on this device and let me study offline</label>
     <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p>
     <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p></section>`;
@@ -80,7 +80,7 @@ const ago = t => {
 export async function viewPeople(toast) {
   page(`<h1>People</h1><p class="lead">Anyone with a Google account can sign in. Everyone who has is listed here, and you can block someone. You can't see anyone's answers.</p>
     <p class="muted">If someone can't sign in to their old account, check that it's really them, then press Relink. The next Google account that signs in with that address within 7 days gets the account and everything saved in it.</p>
-    <p><button class="btn" id="copysite">Copy site link</button></p>
+    <p><button class="btn" id="copysite">Copy Site Link</button></p>
     <div id="plist"><p class="muted">Loading…</p></div>`);
   $('#copysite').onclick = async () => { try { await navigator.clipboard.writeText(location.origin); toast('Link copied'); } catch (e) { toast('Copy this address: ' + location.origin); } };
   async function draw() {
@@ -89,7 +89,7 @@ export async function viewPeople(toast) {
     box.innerHTML = `<h2>${members.filter(m => m.active).length === 1 ? '1 person' : members.filter(m => m.active).length + ' people'}</h2><ul class="people">${members.map(m => `<li data-email="${esc(m.email)}">
       <div><b>${esc(m.email)}</b> ${m.admin ? '<span class="pill">You run this site</span>' : !m.active ? '<span class="pill bad">Blocked</span>' : m.joined ? '' : '<span class="pill warn">Hasn\'t signed in yet</span>'} ${m.relink ? '<span class="pill warn">Waiting to relink</span>' : ''}
       <span class="muted small">${m.joined ? `Last here ${ago(m.lastSeen)} · ${m.sessions} practice set${m.sessions === 1 ? '' : 's'}` : ''}</span></div>
-      ${m.admin ? '' : `<div class="row">${m.active ? `<button class="btn small ghost" data-act="${m.relink ? 'cancel' : 'relink'}">${m.relink ? 'Cancel relink' : 'Relink'}</button><button class="btn small ghost" data-act="block">Block</button>` : '<button class="btn small" data-act="back">Unblock</button><button class="btn small ghost" data-act="delete">Delete their data</button>'}</div>`}</li>`).join('')}</ul>`;
+      ${m.admin ? '' : `<div class="row">${m.active ? `<button class="btn small ghost" data-act="${m.relink ? 'cancel' : 'relink'}">${m.relink ? 'Cancel relink' : 'Relink'}</button><button class="btn small ghost" data-act="block">Block</button>` : '<button class="btn small" data-act="back">Unblock</button><button class="btn small ghost" data-act="delete">Delete Their Data</button>'}</div>`}</li>`).join('')}</ul>`;
     box.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
       const email = b.closest('li').dataset.email, a = b.dataset.act;
       if (a !== 'back' && a !== 'cancel' && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = a === 'delete' ? 'Click again: this can\'t be undone' : a === 'relink' ? 'Click again to relink' : 'Click again to block'; return; }
