@@ -23,7 +23,7 @@ export function makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, 
   }
   const open = c => { code = c; view(); top(); };
   const copy = async c => { try { await navigator.clipboard.writeText(link(c)); toast('Link copied. Send it to a friend.'); } catch (e) { toast('Copy this link: ' + link(c)); } };
-  const failed = e => { if (here()) page(`<h1>Challenge a Friend</h1><p class="note bad">${esc(e.status === 0 ? 'Challenges need internet.' : e.message)}</p><p class="row"><button class="btn" id="again">Try Again</button><a class="btn" href="#test">Back</a></p>`); if ($('#again')) $('#again').onclick = () => open(e.status === 404 ? '' : code); };
+  const failed = e => { if (here()) page(`<h1>Challenge a Friend</h1><p class="note bad">${esc(e.status === 0 ? 'Challenges need internet.' : e.message)}</p><p class="row"><button class="btn" id="again">Try Again</button><a class="btn" href="#mock-tests">Back</a></p>`); if ($('#again')) $('#again').onclick = () => open(e.status === 404 ? '' : code); };
 
   async function view() {
     // The account is assigned after the challenge module is created.

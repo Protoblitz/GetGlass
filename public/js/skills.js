@@ -41,7 +41,7 @@ export function makeSkills(app) {
     const all = deck(), { due, fresh, list } = roundOf(all, saved(), MOST), n = examCounts(app.questions(), COMPETITION.level), done = R; R = null;
     const known = all.filter(c => saved()[c.pi]?.b >= 3).length;
     main.innerHTML = `
-    <section class="band"><div class="wrap narrow">${tabs('skills')}
+    <section class="band"><div class="wrap narrow">${tabs('flashcards')}
       <p class="lead">${done ? `Round done: ${many(done.n, 'card')}.` : `${all.length} skills DECA tests, with the ones on the most past exams first.`}</p>
       ${all.length ? `<dl class="props"><div><dt>To Review</dt><dd>${due.length}</dd></div><div><dt>New</dt><dd>${fresh.length}</dd></div><div><dt>Known Well</dt><dd>${known}</dd></div></dl>
       <p class="row"><button class="btn primary" id="deal" ${list.length ? '' : 'disabled'}>${list.length ? done ? 'Keep Going' : 'Start' : 'All done for today'}</button></p>
@@ -67,6 +67,6 @@ export function makeSkills(app) {
       R.i++; R.open = false; view(); scrollTo(0, 0); (main.querySelector('.stem') || main).focus({ preventScroll: true });
     });
   }
-  function link() { const l = roundOf(deck(), saved()); return deck().length ? `<li><a href="#skills"><b>Skill Flashcards</b><span>${l.due.length ? `${l.due.length} to review` : `${l.fresh.length} new`}</span></a></li>` : ''; }
+  function link() { const l = roundOf(deck(), saved()); return deck().length ? `<li><a href="#flashcards"><b>Skill Flashcards</b><span>${l.due.length ? `${l.due.length} to review` : `${l.fresh.length} new`}</span></a></li>` : ''; }
   return { view, link };
 }

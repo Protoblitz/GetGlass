@@ -230,7 +230,7 @@ async function boot() {
     return;
   }
   if (linkCode()) { CHALLENGE.open(linkCode()); history.replaceState(null, '', '/#challenge'); }
-  if (whoCode()) { history.replaceState(null, '', '/#who/' + whoCode()); }
+  if (whoCode()) { history.replaceState(null, '', '/#people/' + whoCode()); }
   if (joinCode()) { CHAPTER.open(joinCode()); history.replaceState(null, '', '/#chapter'); }
   S.loaded = true; nameTheme(); applyRemote(early.splice(0));
   document.body.classList.add('in');
@@ -281,8 +281,8 @@ function applyRemote(list) {
     else map.delete(id);
   }
   // Redraw only pages where nobody is typing or halfway through a question.
-  if (['', '#today', '#progress'].includes(location.hash) || moved && location.hash === '#practice' && !S.mixing) route();
-  else if (location.hash === '#bank' && list.some(([coll]) => coll === 'questions') && !editing() && !main.contains(document.activeElement?.closest('input,select,textarea'))) { const y = scrollY; rerate(); viewBank(); scrollTo(0, y); }
+  if (['', '#home', '#progress'].includes(location.hash) || moved && location.hash === '#practice' && !S.mixing) route();
+  else if (location.hash === '#questions' && list.some(([coll]) => coll === 'questions') && !editing() && !main.contains(document.activeElement?.closest('input,select,textarea'))) { const y = scrollY; rerate(); viewBank(); scrollTo(0, y); }
 }
 
 async function signOut() {
@@ -368,19 +368,23 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { today: viewToday, history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), who: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, test: () => TESTS.view(), bank: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), skills: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), data: viewData, people: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { home: viewToday, history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), people: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, 'mock-tests': () => TESTS.view(), questions: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), flashcards: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), profile: viewData, members: () => S.me.admin ? viewPeople(toast) : viewToday() };
+// Names the pages had before. Old bookmarks and shared links still open the right one.
+const RENAMED = { today: 'home', test: 'mock-tests', skills: 'flashcards', bank: 'questions', who: 'people', data: 'profile' };
 function route() {
   if (!S.loaded || leaving) return;
   applyLook(S.meta.settings);
-  let name = (location.hash || '#today').slice(1);
-  if (name.startsWith('who/')) { SOCIAL.open(name.slice(4)); name = 'who'; } else if (name === 'who') SOCIAL.open('');
-  if (name !== 'today') BOARD.stop();
+  let name = (location.hash || '#home').slice(1);
+  const [head, ...rest] = name.split('/');
+  if (RENAMED[head]) { name = [RENAMED[head], ...rest].join('/'); history.replaceState(null, '', '#' + name); }
+  if (name.startsWith('people/')) { SOCIAL.open(name.slice(7)); name = 'people'; } else if (name === 'people') SOCIAL.open('');
+  if (name !== 'home') BOARD.stop();
   if (S.me.guest) { // a guest has the samples and their score; signing in starts from a fresh page
     if (name === 'signin') return location.reload();
-    if (name !== 'practice' || !S.practice) name = 'today';
+    if (name !== 'practice' || !S.practice) name = 'home';
   }
-  const fn = name === 'today' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
-  const tab = { reports: 'data', pairs: 'skills', people: 'data', tutoring: 'data', topics: 'bank', cards: 'skills', challenge: 'test' }[name] || (ROUTES[name] ? name : 'today');
+  const fn = name === 'home' && S.me.guest ? GUESTS.view : ROUTES[name] || viewToday;
+  const tab = { reports: 'profile', pairs: 'flashcards', members: 'profile', tutoring: 'profile', topics: 'questions', cards: 'flashcards', challenge: 'mock-tests' }[name] || (ROUTES[name] ? name : 'home');
   document.querySelectorAll('#sections a, #gear').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   placeInShell(name, tab);
   document.body.classList.remove('studying');
@@ -390,9 +394,9 @@ function route() {
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { reports: ['data', 'Profile', 'Reports'], pairs: ['skills', 'Flashcards', 'Confusing Pairs'], cards: ['skills', 'Flashcards', 'Key Terms'], challenge: ['test', 'Mock Tests', 'Challenge a friend'], topics: ['bank', 'Questions', 'Topic map'], people: ['data', 'Profile', 'People'], tutoring: ['data', 'Profile', 'Tutoring'] };
+const CRUMBS = { reports: ['profile', 'Profile', 'Reports'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
-  $('#where').textContent = tab === 'data' ? 'Profile' : tab === 'who' ? 'People' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
+  $('#where').textContent = tab === 'profile' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = !S.me.guest && CRUMBS[name], el = $('#crumbs');
   el.hidden = !c; el.innerHTML = c ? `<a href="#${c[0]}">${c[1]}</a><span aria-hidden="true">/</span><span aria-current="page">${c[2]}</span>` : '';
 }
@@ -463,7 +467,7 @@ function bankCounts() {
 }
 
 // ---------------------------------------------------------------------------
-// Home (the address stays #today, so old links and bookmarks still work)
+// Home
 // ---------------------------------------------------------------------------
 // The glass that fills as questions are learned is the page's icon. Under it: today, the numbers, one button, then the graphs.
 function viewToday() {
@@ -625,13 +629,16 @@ const lastAt = s => s.items[s.items.length - 1]?.at || s.startedAt;
 const waitingSets = () => sessions().filter(s => !s.marks && !s.endedAt && s.queue && s.items?.length && s.queue.slice(resumeAt(s)).some(id => S.questions.has(id))).sort((a, b) => lastAt(b) - lastAt(a));
 const answered = s => `${s.items.filter(i => !i.retry).length}${s.endless ? '' : ` of ${new Set(s.queue).size}`} answered`;
 const KEEP = 3; // older ones than this end by themselves, with their answers kept
-// Leaves whatever is open. A practice set with answers waits; one without is dropped. A test waits on the Test page.
+// Takes a set off this device and the server, after any save of it that is still on its way.
+function discard(s) { S.sessions.delete(s.id); sessionChain = sessionChain.then(() => S.store.del('sessions', s.id)).catch(e => toast('Not saved: ' + (e.message || e.code), true)); }
+// Leaves whatever is open. A practice set with answers waits; one without is deleted. A test waits on the Test page.
 function leaveSet() {
   const P = S.practice, s = P?.session; S.practice = null;
   if (!s || s.endedAt) return;
   if (isTest(s)) return void saveSession(s);
   const end = x => { x.endedAt = Date.now(); x.abandoned = true; delete x.paused; saveSession(x); };
-  if (!s.items.length || resumeAt(s) >= s.queue.length) return end(s);
+  if (!s.items.length) return discard(s);
+  if (resumeAt(s) >= s.queue.length) return end(s);
   s.paused = true; saveSession(s); waitingSets().slice(KEEP).forEach(end);
 }
 // Goes to a set or test that was left, or back to the open one.
@@ -766,7 +773,7 @@ function viewPractice() {
     viewPractice(); [...document.querySelectorAll('[data-out]')].find(x => x.dataset.out === k)?.focus({ preventScroll: true });
   });
   // Leaving keeps the set. Home and the Practice page have it, to resume or to end.
-  $('#quit').onclick = () => { keepNote(q); if (P.revealed) s.idx = resumeAt(s); if (s.idx >= s.queue.length) return finish(); leaveSet(); location.hash = '#today'; };
+  $('#quit').onclick = () => { keepNote(q); if (P.revealed) s.idx = resumeAt(s); if (s.idx >= s.queue.length) return finish(); leaveSet(); location.hash = '#home'; };
   if ($('#done')) $('#done').onclick = () => { keepNote(q); S.showNums = false; finish(); scrollTo(0, 0); };
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
@@ -849,7 +856,7 @@ addEventListener('keydown', e => {
   if (location.hash !== '#practice' || !S.practice || S.practice.showSummary || S.mixing || (tg && tg.closest('input,textarea,select'))) return;
   const P = S.practice;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key, action = Object.keys(keys()).find(a => keys()[a] === pressed);
+  const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key, action = keysOn() && Object.keys(keys()).find(a => keys()[a] === pressed);
   const at = ['a', 'b', 'c', 'd'].indexOf(action); // the place on the screen, whatever that choice's saved key is
   if (action === 'flag') $('#flag')?.click();
   else if ((action === 'guess' || action === 'unsure') && !P.revealed && P.picked) $(`[data-sure="${action}"]`)?.click();
@@ -880,7 +887,7 @@ function viewSummary(s) {
     ${later.size ? `<p class="muted">${later.size} you missed came back later in the set, and you got ${later.size === 1 ? (fixed ? 'it' : "it wrong again") : `${fixed} of them`}${later.size === 1 && !fixed ? '' : ' right'}. The score counts first tries.</p>` : ''}
     ${times.length > 4 ? `<p class="muted">You usually took about ${many(each, 'second')} a question.</p>` : ''}
     ${t?.goal ? `<p class="lead">${t.left ? `Today: ${t.done} of ${t.goal}` : `Today's ${t.goal} are done.`}</p>` : ''}
-    <p class="row">${go ? '<button class="btn primary" id="nextset">Keep Going</button>' : ''}${missed.length ? `<button class="btn${first}" data-start="missed" data-n="20">Retry Missed Questions</button>` : ''}${early ? `<button class="btn${missed.length ? '' : first}" id="more">${go ? 'Reopen this set' : 'Keep Going'}</button>` : ''}${again ? `<button class="btn${missed.length ? '' : first}" id="again">Same Mix Again</button>` : ''}<button class="btn" id="new">New Mix</button><a class="btn ${missed.length || early || again || go ? '' : 'primary'}" href="#today" id="home">Done</a></p>
+    <p class="row">${go ? '<button class="btn primary" id="nextset">Keep Going</button>' : ''}${missed.length ? `<button class="btn${first}" data-start="missed" data-n="20">Retry Missed Questions</button>` : ''}${early ? `<button class="btn${missed.length ? '' : first}" id="more">${go ? 'Reopen this set' : 'Keep Going'}</button>` : ''}${again ? `<button class="btn${missed.length ? '' : first}" id="again">Same Mix Again</button>` : ''}<button class="btn" id="new">New Mix</button><a class="btn ${missed.length || early || again || go ? '' : 'primary'}" href="#home" id="home">Done</a></p>
     ${!S.me.guest && guessed ? `<p class="muted">You guessed ${guessed} of the ones you got right, so ${guessed === 1 ? 'it comes' : 'they come'} back sooner.</p>` : ''}
     ${!S.me.guest && sureWrong ? `<p class="muted">You were sure about ${sureWrong} you missed. ${sureWrong === 1 ? 'It comes' : 'They come'} first in your next review.</p>` : ''}
     ${missed.length ? `<h2>What You Missed</h2><ul class="missed">${missed.map(q => `<li>${esc(q.stem)}<br><span class="muted small">Answer: ${esc((q.choices.find(c => c.key === q.answer) || {}).text)}${q.answerStatus === 'claude' ? ' (unofficial answer)' : ''}</span>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</li>`).join('')}</ul>` : ''}
@@ -906,11 +913,11 @@ function lastMix() { try { const m = JSON.parse(localStorage.getItem('study-set'
 const keepMix = m => (S.me.remember || S.me.guest) && localStorage.setItem('study-set', JSON.stringify({ ...m, v: 2 }));
 const lastN = () => { const n = S.meta.settings.setLen || lastMix().n; return Number.isInteger(n) && n >= 0 && n <= MOST ? n : 20; };
 function viewPracticeSetup() {
-  if (S.me.guest) { S.practice = null; S.mixing = false; location.hash = '#today'; return; }
+  if (S.me.guest) { S.practice = null; S.mixing = false; location.hash = '#home'; return; }
   const open = S.mixing ? S.practice.session : null;
   if (!open) S.practice = null;
   if (!questions().some(scorable)) {
-    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap narrow"><h1>Practice</h1><p class="lead">You need questions with answers first.</p><p><a class="btn primary" href="#home">Back to Home</a></p></div></section>';
     return;
   }
   const qs = questions(), ss = sessions(), from = open || lastMix(), levels = levelsHere();
@@ -946,7 +953,7 @@ function viewPracticeSetup() {
     });
     document.querySelectorAll('#mixer [data-resume]').forEach(b => b.onclick = () => { resumeSet(b.dataset.resume); });
     document.querySelectorAll('#mixer [data-end]').forEach(b => b.onclick = () => { endSet(b.dataset.end); scrollTo(0, 0); });
-    const way = $('[data-way="test"]'); if (way) way.onclick = () => TESTS.adopt(m);
+    const way = $('[data-way="mock-tests"]'); if (way) way.onclick = () => TESTS.adopt(m);
     // Typing changes the number in place, so the box keeps its cursor. An emptied box gets its number back.
     const box = $('#howmany'), show = () => $('.chip[data-f="n"]').setAttribute('aria-pressed', !m.n);
     const set = v => { if (v >= 1) { m.n = typed = Math.min(MOST, Math.round(v)); show(); } };
@@ -971,7 +978,7 @@ const NO_AREA = 'No topic';
 function viewBank() {
   const c = bankCounts();
   if (!c.unique) {
-    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Connect to the internet to load the full question bank.</p><p><a class="btn primary" href="#today">Back to Home</a></p></div></section>';
+    main.innerHTML = '<section class="band"><div class="wrap"><h1>Questions</h1><p class="lead">Connect to the internet to load the full question bank.</p><p><a class="btn primary" href="#home">Back to Home</a></p></div></section>';
     return;
   }
   if (BANK.status === 'missing' && !c.missing) BANK.status = '';
@@ -1326,8 +1333,10 @@ function viewProgress() {
 // Each person picks their own keys. None are set until they do.
 const KEY_ACTIONS = [['a', 'Pick A'], ['b', 'Pick B'], ['c', 'Pick C'], ['d', 'Pick D'], ['unsure', 'Check as Unsure'], ['guess', 'Check as a Guess'], ['skip', 'Skip'], ['flag', 'Flag']];
 const keys = () => S.meta.settings.keys || {};
+const keysOn = () => S.meta.settings.hotkeys ?? Object.keys(keys()).length > 0;
 const keyName = k => k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k;
 function bindKeys() {
+  $('#hkon').onchange = e => { S.meta.settings.hotkeys = e.target.checked; saveMeta(S.meta.settings); $('#hkset').hidden = !e.target.checked; };
   const set = (action, key) => {
     const next = Object.fromEntries(Object.entries(keys()).filter(([a, k]) => a !== action && k !== key)); // a key does one thing
     if (key) next[action] = key;
@@ -1354,15 +1363,16 @@ function viewData() {
     ${PROFILE.html()}
     <div class="panel keys">
       <h2>Hotkeys</h2>
-      <p>Click a box, then press the key you want for it. Escape cancels and Backspace clears. Enter always checks your answer as Sure and moves on.</p>
-      <ul class="keylist">${KEY_ACTIONS.map(([a, label]) => `<li><span>${label}</span><button type="button" class="btn small" data-key="${a}" aria-label="Key for ${label}: ${keys()[a] ? keyName(keys()[a]) : 'not set'}">${keys()[a] ? keyName(keys()[a]) : '<em>Set Key</em>'}</button></li>`).join('')}</ul>
+      <label class="switch"><span><b>Use Hotkeys</b><small>Answer with your own keys</small></span><input type="checkbox" role="switch" id="hkon" ${keysOn() ? 'checked' : ''}></label>
+      <div id="hkset" ${keysOn() ? '' : 'hidden'}><p>Click a box, then press the key you want for it. Escape cancels and Backspace clears. Enter always checks your answer as Sure and moves on.</p>
+      <ul class="keylist">${KEY_ACTIONS.map(([a, label]) => `<li><span>${label}</span><button type="button" class="btn small" data-key="${a}" aria-label="Key for ${label}: ${keys()[a] ? keyName(keys()[a]) : 'not set'}">${keys()[a] ? keyName(keys()[a]) : '<em>Set Key</em>'}</button></li>`).join('')}</ul></div>
     </div>
     <div class="panel">
       <h2 id="sec-account">Where It's Saved</h2>
       <p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
       <p class="row"><button class="btn" id="signout">Sign Out</button></p>
     </div>
-    ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reported Questions</a><a class="btn" href="#people">See Who Has Signed In</a></p></div>` : ''}
+    ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reported Questions</a><a class="btn" href="#members">See Who Has Signed In</a></p></div>` : ''}
     <div class="panel">
       <h2>Use It Without Internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
@@ -1437,7 +1447,7 @@ const TESTS = makeTests({
 const GOAL = makeGoal({ S, $, esc, saveMeta });
 const BOARD = makeBoard({ S, $, esc, save: board => editMeta('settings', { board }), redraw: () => route() });
 const PAIRS_PAGE = makePairs({ $, main, esc });
-const HISTORY = makeHistory({ S, main, esc, many, confirmInline, isTest, scoreOf: s => TESTS.scoreOf(s), savePlan: doc => { S.meta.plan = { ...doc, updatedAt: Date.now() }; saveMeta(S.meta.plan); },
+const HISTORY = makeHistory({ S, main, esc, many, confirmInline, isTest, scoreOf: s => TESTS.scoreOf(s),
   open: s => { if (!s.endedAt) return resumeSet(s.id); leaveSet(); S.practice = { session: s, showSummary: true }; location.hash = '#practice'; },
   drop: async id => { if (S.practice?.session.id === id) S.practice = null; try { await S.store.del('sessions', id); S.sessions.delete(id); } catch (e) { toast('Not deleted: ' + (e.message || e.code), true); } } });
 const SOCIAL = makeSocial({ S, $, main, esc, toast, challenge: u => { CHALLENGE.to(u); location.hash = '#challenge'; }, card: () => {

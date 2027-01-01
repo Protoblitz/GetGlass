@@ -25,16 +25,33 @@ export function makeBoard({ S, $, esc, save, redraw }) {
       <div class="board${editing ? ' editing' : ''}">${shown.map(p => `<section class="w w-${p.id}" data-w="${p.id}" style="${place(p)}">${editing ? tools(p) : ''}<div class="wbody"${editing ? ' inert' : ''}>${parts[p.id] || '<p class="muted">Nothing to show yet.</p>'}</div>${editing ? ['nw', 'ne', 'sw', 'se'].map(c => `<span class="sizer ${c}" data-sizer="${p.id}" data-corner="${c}" title="Drag to resize" aria-hidden="true"></span>`).join('') : ''}</section>`).join('')}</div>`;
   }
   const moving = () => !matchMedia('(prefers-reduced-motion:reduce)').matches;
-  // Moves the boxes without redrawing them, so a drag keeps hold. Each one glides from where it was to where it goes.
-  function paint(list) {
-    const boxes = list.map(p => [p, document.querySelector(`[data-w="${p.id}"]`)]).filter(([, el]) => el);
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  // The larger text size zooms the page, so what is measured on screen is not what a style is written in.
+  const zoom = el => el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1;
+  // Moves the other widgets to their new places without redrawing them. Each glides there from wherever it is now.
+  function paint(list, held, slot) {
+    const boxes = list.map(p => [p, p.id === held ? slot : document.querySelector(`[data-w="${p.id}"]`)]).filter(([, el]) => el);
     const before = boxes.map(([, el]) => el.getBoundingClientRect());
     boxes.forEach(([p, el]) => { el.getAnimations().forEach(a => a.cancel()); el.style.cssText = place(p); });
     if (moving()) boxes.forEach(([, el], i) => {
-      if (el.classList.contains('dragging') && !el.classList.contains('sizing')) return; // that one follows the pointer
-      const a = before[i], b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
-      if (dx || dy || a.width !== b.width || a.height !== b.height) el.animate([{ transform: `translate(${dx}px,${dy}px)`, width: a.width + 'px', height: a.height + 'px' }, { transform: 'none', width: b.width + 'px', height: b.height + 'px' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      const b = el.getBoundingClientRect(), z = zoom(el), dx = (before[i].left - b.left) / z, dy = (before[i].top - b.top) / z;
+      if (dx || dy) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 320, easing: EASE });
     });
+  }
+  // A held widget leaves the grid and follows the pointer exactly. A dashed slot marks where it will land.
+  function lift(box) {
+    const rect = box.getBoundingClientRect(), z = zoom(box), slot = document.createElement('div');
+    slot.className = 'slot'; slot.style.cssText = box.style.cssText; slot.style.minHeight = rect.height / z + 'px';
+    box.before(slot); box.classList.add('dragging');
+    const put = (left, top, width, height) => Object.assign(box.style, { left: left / z + 'px', top: top / z + 'px', width: width / z + 'px', height: height / z + 'px' });
+    put(rect.left, rect.top, rect.width, rect.height);
+    return { slot, rect, put, z };
+  }
+  // Let go: the page is redrawn at once, and the new box settles into place from where this one was held.
+  function settle(id, from) {
+    const now = document.querySelector(`[data-w="${id}"]`); if (!now || !moving()) return;
+    const to = now.getBoundingClientRect();
+    now.animate([{ transformOrigin: '0 0', transform: `translate(${(from.left - to.left) / zoom(now)}px,${(from.top - to.top) / zoom(now)}px) scale(${from.width / to.width},${from.height / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 260, easing: EASE });
   }
   // What is on show, and the whole layout with a change to it written back.
   const visible = () => compact(layout().filter(p => present.has(p.id)), cols());
@@ -51,18 +68,25 @@ export function makeBoard({ S, $, esc, save, redraw }) {
       const { grow: id, dw, dh } = b.dataset, list = visible(), p = list.find(p => p.id === id);
       commit(resize(list, id, p.w + +dw, p.h + +dh, cols())); again(`[data-grow="${id}"][data-dw="${dw}"][data-dh="${dh}"]`);
     });
-    // Dragging the corner: the box follows in whole cells.
+    // Dragging a corner: the box is exactly as big as you pull it, and takes the nearest whole size when you let go.
     document.querySelectorAll('[data-sizer]').forEach(grip => grip.onpointerdown = e => {
       e.preventDefault(); grip.setPointerCapture(e.pointerId);
-      const id = grip.dataset.sizer, board = document.querySelector('.board'), box = grip.closest('.w'), from = visible(), was = from.find(p => p.id === id), rect = box.getBoundingClientRect();
-      let next = from; box.classList.add('dragging', 'sizing');
+      const id = grip.dataset.sizer, corner = grip.dataset.corner, board = document.querySelector('.board'), box = grip.closest('.w'), from = visible(), was = from.find(p => p.id === id);
+      const { slot, rect, put, z } = lift(box), gap = (parseFloat(getComputedStyle(board).columnGap) || 0) * z, wide = (board.getBoundingClientRect().width - gap * (cols() - 1)) / cols(), tall = (rect.height + gap) / was.h;
+      let next = from;
       grip.onpointermove = ev => {
-        const style = getComputedStyle(board), gap = parseFloat(style.columnGap) || 0, wide = (board.getBoundingClientRect().width - gap * (cols() - 1)) / cols(), tall = rect.height / was.h;
-        const to = stretch(from, id, grip.dataset.corner, Math.round((ev.clientX - e.clientX) / (wide + gap)), Math.round((ev.clientY - e.clientY) / tall), cols());
-        if (JSON.stringify(to) !== JSON.stringify(next)) paint(next = to);
+        const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY, west = corner[1] === 'w', north = corner[0] === 'n';
+        const width = Math.max(Math.min(rect.width, 110), rect.width + (west ? -dx : dx)), height = Math.max(Math.min(rect.height, 90), rect.height + (north ? -dy : dy));
+        put(west ? rect.right - width : rect.left, north ? rect.bottom - height : rect.top, width, height);
+        const to = stretch(from, id, corner, Math.round((width - rect.width) / (wide + gap)) * (west ? -1 : 1), Math.round((height - rect.height) / tall) * (north ? -1 : 1), cols());
+        if (JSON.stringify(to) !== JSON.stringify(next)) { next = to; paint(next, id, slot); slot.style.minHeight = (next.find(p => p.id === id).h * tall - gap) / z + 'px'; }
         if (ev.clientY > innerHeight - 50) scrollBy(0, 14);
       };
-      grip.onpointerup = grip.onpointercancel = ev => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; if (ev.type === 'pointerup') commit(next); again(`[data-grab="${id}"]`); };
+      grip.onpointerup = grip.onpointercancel = ev => {
+        grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+        const held = box.getBoundingClientRect();
+        if (ev.type === 'pointerup') commit(next); again(`[data-grab="${id}"]`); settle(id, held);
+      };
     });
     const nudge = (id, dx, dy, focus) => { const list = visible(); commit(step(list, id, dx + dy, cols())); again(focus); };
     on('[data-step]', b => nudge(b.dataset.step, +b.dataset.dx, +b.dataset.dy, `[data-step="${b.dataset.step}"][data-dx="${b.dataset.dx}"][data-dy="${b.dataset.dy}"]`));
@@ -72,26 +96,30 @@ export function makeBoard({ S, $, esc, save, redraw }) {
       grip.onpointerdown = e => {
         e.preventDefault(); grip.setPointerCapture(e.pointerId);
         const board = document.querySelector('.board'), box = document.querySelector(`[data-w="${id}"]`), from = visible(), start = box.getBoundingClientRect(), grabX = e.clientX - start.left, grabY = e.clientY - start.top;
-        let next = from; box.classList.add('dragging');
+        let next = from, want = from, timer = 0, held = null, movedAt = null;
+        const apply = at => { clearTimeout(timer); timer = 0; if (JSON.stringify(want) === JSON.stringify(next)) return; next = want; movedAt = at; paint(next, id, held.slot); };
         grip.onpointermove = ev => {
-          const b = board.getBoundingClientRect(), style = getComputedStyle(board), gap = parseFloat(style.columnGap) || 0, wide = (b.width - gap * (cols() - 1)) / cols();
-          const x = Math.round((ev.clientX - grabX - b.left) / (wide + gap));
-          const top = ev.clientY - grabY - b.top, tracks = style.gridTemplateRows.split(' ').map(parseFloat).filter(n => n > 0);
-          let y = 0, at = 0; while (y < tracks.length && at + tracks[y] / 2 < top) at += tracks[y++] + gap;
-          if (y === tracks.length && top > at) y += Math.round((top - at) / ((parseFloat(style.gridAutoRows.replace('minmax(', '')) || 120) + gap));
-          const to = move(from, id, x, y, cols());
-          if (JSON.stringify(to) !== JSON.stringify(next)) paint(next = to);
-          // The held widget stays under the pointer, while its place in the grid is already settled.
-          box.style.transform = '';
-          const slot = box.getBoundingClientRect(); box.style.transform = `translate(${ev.clientX - grabX - slot.left}px,${ev.clientY - grabY - slot.top}px)`;
+          if (!held && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return; // a click, so far
+          held ||= lift(box);
+          held.put(ev.clientX - grabX, ev.clientY - grabY, start.width, start.height);
           if (ev.clientY > innerHeight - 60) scrollBy(0, 14); else if (ev.clientY < 60) scrollBy(0, -14);
+          const at = [ev.clientX, ev.clientY + scrollY];
+          if (movedAt && Math.hypot(at[0] - movedAt[0], at[1] - movedAt[1]) < 40) return; // the others just moved: let them be
+          const b = board.getBoundingClientRect(), style = getComputedStyle(board), z = held.z, gap = (parseFloat(style.columnGap) || 0) * z, wide = (b.width - gap * (cols() - 1)) / cols();
+          const x = Math.round((ev.clientX - grabX - b.left) / (wide + gap));
+          const top = ev.clientY - grabY - b.top, tracks = style.gridTemplateRows.split(' ').map(n => parseFloat(n) * z).filter(n => n > 0);
+          let y = 0, sum = 0; while (y < tracks.length && sum + tracks[y] / 2 < top) sum += tracks[y++] + gap;
+          if (y === tracks.length && top > sum) y += Math.round((top - sum) / ((parseFloat(style.gridAutoRows.replace('minmax(', '')) || 120) * z + gap));
+          const to = move(from, id, x, y, cols());
+          // The others make room once the pointer has rested a moment, not at every cell it crosses.
+          if (JSON.stringify(to) !== JSON.stringify(want)) { want = to; clearTimeout(timer); timer = setTimeout(() => apply(at), 160); }
         };
-        grip.onpointerup = grip.onpointercancel = ev => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
-          // Let go: the page is redrawn at once, and the new box glides from where this one was held.
-          const held = box.getBoundingClientRect(), dragged = box.style.transform; box.classList.remove('dragging'); box.style.transform = '';
-          if (ev.type === 'pointerup') { if (JSON.stringify(next) === JSON.stringify(from)) picked = picked === id ? '' : id; else commit(next); } again(`[data-grab="${id}"]`);
-          const now = document.querySelector(`[data-w="${id}"]`);
-          if (dragged && now && moving()) { const to = now.getBoundingClientRect(); now.animate([{ transform: `translate(${held.left - to.left}px,${held.top - to.top}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); } };
+        grip.onpointerup = grip.onpointercancel = ev => {
+          grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; clearTimeout(timer);
+          const rect = held && box.getBoundingClientRect();
+          if (ev.type === 'pointerup') { if (!held) picked = picked === id ? '' : id; else commit(want); }
+          again(`[data-grab="${id}"]`); if (rect) settle(id, rect);
+        };
       };
     });
   }

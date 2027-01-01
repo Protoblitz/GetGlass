@@ -1,5 +1,5 @@
-// People (#people is the owner's account list, so this is #who): a list of those who turned their public profile on,
-// and each person's page at #who/username. Also the owner's list of reported questions (#reports).
+// People (#members is the owner's account list): a list of those who turned their public profile on,
+// and each person's page at #people/username. Also the owner's list of reported questions (#reports).
 // Nothing is shared until someone turns it on, and only signed-in people can see it.
 import { api } from './store.js';
 import { flame, tier } from './flair.js';
@@ -24,7 +24,7 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
       const mine = ++turn;
       try {
         const { list } = await api('GET', '/people?q=' + encodeURIComponent(find)); if (mine !== turn || !$('#plist')) return;
-        $('#plist').innerHTML = list.length ? list.map(p => `<li><a href="#who/${esc(p.username)}">${picture(p.card)}<span><b>${esc(p.card.name || p.username)}</b><small>@${esc(p.username)}${p.card.event ? ' · ' + esc(p.card.event) : ''}</small></span><em>${flame(p.card.streak)}${p.card.streak}</em></a></li>`).join('')
+        $('#plist').innerHTML = list.length ? list.map(p => `<li><a href="#people/${esc(p.username)}">${picture(p.card)}<span><b>${esc(p.card.name || p.username)}</b><small>@${esc(p.username)}${p.card.event ? ' · ' + esc(p.card.event) : ''}</small></span><em>${flame(p.card.streak)}${p.card.streak}</em></a></li>`).join('')
           : `<li class="muted">${find ? 'Nobody matches that.' : 'Nobody is listed yet.'}</li>`;
       } catch (e) { if ($('#plist')) $('#plist').innerHTML = `<li class="muted">${esc(why(e))}</li>`; }
     };
@@ -32,7 +32,7 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
     load();
     try {
       const me = await api('GET', '/me/card'); if (!$('#mine')) return;
-      $('#mine').innerHTML = `<label class="switch"><span><b>Show Me in People</b><small>Signed-in people see your name, picture, bio, event, streak and answer count. Never your email, answers or notes.</small></span><input type="checkbox" role="switch" id="wpub" ${me.public ? 'checked' : ''}></label>${me.username ? (me.public ? `<p class="small"><a href="#who/${esc(me.username)}">See your public profile</a></p>` : '') : '<p class="small muted">Choose a <a href="#data">username</a> first.</p>'}`;
+      $('#mine').innerHTML = `<label class="switch"><span><b>Show Me in People</b><small>Signed-in people see your name, picture, bio, event, streak and answer count. Never your email, answers or notes.</small></span><input type="checkbox" role="switch" id="wpub" ${me.public ? 'checked' : ''}></label>${me.username ? (me.public ? `<p class="small"><a href="#people/${esc(me.username)}">See your public profile</a></p>` : '') : '<p class="small muted">Choose a <a href="#profile">username</a> first.</p>'}`;
       if (me.public) api('POST', '/me/card', { public: true, card: card() }).catch(() => {}); // keep it current
       $('#wpub').onchange = async e => {
         try { await api('POST', '/me/card', { public: e.target.checked, card: card() }); toast('Saved.'); list(); }
@@ -42,7 +42,7 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
   }
   async function person() {
     const want = name;
-    page('<p><a href="#who">← People</a></p><div id="who" role="status"><p class="muted">Loading…</p></div>');
+    page('<p><a href="#people">← People</a></p><div id="who" role="status"><p class="muted">Loading…</p></div>');
     try {
       const d = await api('GET', '/u?name=' + encodeURIComponent(want)); if (want !== name || !$('#who')) return;
       const c = d.card;
@@ -50,7 +50,7 @@ export function makeSocial({ S, $, main, esc, toast, challenge, card }) {
         ${c.bio ? `<p class="bio">${esc(c.bio)}</p>` : ''}
         <div class="flamecard f-${tier(c.streak).key}">${flame(c.streak, 'huge')}<div><p class="name">${c.streak} day streak</p><p class="muted">${tier(c.streak).name}</p></div></div><ul class="stats"><li><b>${c.answered.toLocaleString()}</b><span>answered</span></li></ul>
         ${c.badges.length ? `<p class="chips">${c.badges.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</p>` : ''}
-        ${d.you ? '<p><a class="btn" href="#data">Edit Your Profile</a></p>' : '<p><button class="btn primary" id="dare">Challenge</button></p>'}`;
+        ${d.you ? '<p><a class="btn" href="#profile">Edit Your Profile</a></p>' : '<p><button class="btn primary" id="dare">Challenge</button></p>'}`;
       if ($('#dare')) $('#dare').onclick = () => challenge(d.username);
     } catch (e) { if (want === name && $('#who')) $('#who').textContent = why(e); }
   }
