@@ -23,7 +23,7 @@ import { makeProfile, applyLook } from './profile.js';
 import { makeHistory } from './history.js';
 import { makeBoard } from './board.js';
 import { flame, tier, burst } from './flair.js';
-import { measure, award, TIERED, ONCE, SECRET } from './awards.js';
+import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
@@ -366,16 +366,25 @@ const cheerSoon = () => { clearTimeout(cheering); cheering = setTimeout(cheer, 3
 function cheer() {
   if (!S.loaded || leaving) return;
   const had = S.meta.settings.earned || {}, got = award(awardStats().stats, had);
-  const fresh = [...TIERED, ...ONCE, ...SECRET].filter(([id]) => got[id] && (!had[id] || got[id].tier > had[id].tier))
-    .map(([id, name]) => got[id].tier ? `${name} ${'I'.repeat(got[id].tier)}` : name);
+  const fresh = [...TIERED, ...ONCE, ...SECRET].filter(([id]) => got[id] && (!had[id] || got[id].tier > had[id].tier));
   if (!fresh.length) return;
   S.meta.settings.earned = got; editMeta('settings', { earned: got });
-  toast(fresh.length > 2 ? `${fresh.length} achievements unlocked. See them on your profile.` : `Achievement unlocked: ${fresh.join(' and ')}`, false, 5000);
+  unlocked(fresh, got);
+}
+// One card for whatever was just earned: its badge, name and what it took. Several at once share it.
+function unlocked(fresh, got) {
+  const [id, name, glyph, light, dark, ...rest] = fresh[0], tier = got[id].tier, many = fresh.length > 1;
+  const what = tier ? `${rest[1][tier - 1]}${rest[2].startsWith('%') ? '' : ' '}${rest[2]}` : rest[0];
+  const frame = tier || (SECRET.some(x => x[0] === id) ? 'secret' : 'once'), title = tier ? `${name} ${'I'.repeat(tier)}` : name;
+  const box = $('#unlock');
+  box.innerHTML = `${badge(glyph, light, dark, frame)}<div><small>${many ? `${fresh.length} achievements unlocked` : 'Achievement unlocked'}</small><b>${title}</b><span>${many ? 'See them all on your profile.' : what}</span></div>`;
+  box.classList.add('show');
+  clearTimeout(unlocked.t); unlocked.t = setTimeout(() => box.classList.remove('show'), 5000);
 }
 
-function toast(msg, bad, ms) {
+function toast(msg, bad) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', ms || (bad ? 6000 : 2800));
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', bad ? 6000 : 2800);
 }
 
 // ---------------------------------------------------------------------------
