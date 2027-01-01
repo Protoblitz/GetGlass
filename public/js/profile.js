@@ -1,8 +1,9 @@
 // The profile: who you are, your numbers, and how the app looks and behaves for you. Every choice is saved in settings,
 // so it follows you to each device. The account and data panels come after it.
 import { COMPETITION } from './model.js';
-import { streak, dailyGoal } from './streak.js';
-import { flame, tier, achievements, bestStreak, activity } from './flair.js';
+import { streak } from './streak.js';
+import { award, gallery } from './awards.js';
+import { flame, tier, bestStreak, activity } from './flair.js';
 import { ics, offer } from './reminder.js';
 
 export const FACES = ['', '🏆', '🚀', '🎯', '⚡', '🌟', '📈', '🦊', '🐼'];
@@ -10,7 +11,6 @@ export const GLASS = [['', 'Match accent'], ['gold', 'Gold'], ['green', 'Green']
 export const ACCENTS = [['red', 'Red'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['green', 'Green'], ['', 'Blue'], ['indigo', 'Indigo'], ['purple', 'Violet'], ['pink', 'Pink'], ['teal', 'Teal'], ['cyan', 'Cyan'], ['brown', 'Brown'], ['gray', 'Graphite']];
 const SIZES = [['', 'Normal'], ['big', 'Large'], ['bigger', 'Larger']];
 const STARTS = [['', 'Home'], ['practice', 'Practice'], ['progress', 'Progress'], ['bank', 'Questions']];
-const GOALS = [5, 10, 20, 40];
 const GRADES = ['', '9', '10', '11', '12', 'College'];
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
@@ -31,7 +31,7 @@ export const startPage = s => STARTS.some(([v]) => v && v === s?.start) ? s.star
 const initial = (s, email) => (s.nick || email || '?').trim().charAt(0).toUpperCase();
 export const face = (s, email) => FACES.includes(s.face) && s.face ? s.face : initial(s, email);
 
-export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api, strengths, tests }) {
+export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learned, api, strengths, awards }) {
   const set = () => S.meta.settings;
   let mine = null; // { email, username }: the server keeps usernames, so no two are alike
   const username = () => mine?.email === S.me.email ? mine.username : '';
@@ -52,23 +52,18 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
   }
   // The streak's flame, every achievement, the last weeks of study and the strongest topics.
   function showcase() {
-    const goalN = dailyGoal(set().daily), now = streak(sessions(), goalN, new Date(), !!set().freeze).days, t = tier(now), best = Math.max(now, bestStreak(sessions(), goalN));
-    const items = sessions().flatMap(s => s.items || []).filter(i => i.choice), right = items.length >= 50 ? Math.round(items.filter(i => i.correct).length / items.length * 100) : 0;
-    const got = achievements({ answered: items.length, best, learned: learned(), sharp: right, tests: tests() }), top = strengths();
+    const { goal, stats } = awards(), now = streak(sessions(), goal, new Date(), !!set().freeze).days, t = tier(now), best = Math.max(now, bestStreak(sessions(), goal));
+    const got = award(stats, set().earned), top = strengths();
+    if (JSON.stringify(got) !== JSON.stringify(set().earned || {})) { set().earned = got; editMeta('settings', { earned: got }); }
     return `<div class="flamecard f-${t.key}">${flame(now, 'huge')}<div><p class="name">${now} day streak</p><p class="muted">${t.name}. Best: ${best}.</p>
         ${t.next ? `<div class="meter" role="progressbar" aria-label="Toward ${t.next.name}" aria-valuemin="0" aria-valuemax="${t.next.days}" aria-valuenow="${now}"><i style="width:${now / t.next.days * 100}%"></i></div><p class="muted small">${t.next.days - now} more for ${t.next.name}</p>` : '<p class="muted small">The top flame. Keep it lit.</p>'}</div></div>
-      <h2>Achievements <span class="muted small">${got.filter(a => a.done).length} of ${got.length}</span></h2>
-      <ul class="badges">${got.map(a => `<li class="${a.done ? 'got' : ''}"><span aria-hidden="true">${a.icon}</span><b>${a.name}</b><small>${a.done ? 'Earned' : `${a.have.toLocaleString()} of ${a.need.toLocaleString()}`}</small></li>`).join('')}</ul>
-      ${chart(goalN)}
+      ${gallery(stats, got)}
+      ${chart(10)}
       ${top.length ? `<h2>Strongest topics</h2><ul class="tp">${top.map(r => `<li><div><b>${esc(r.ia)}</b><i class="bar"><i style="width:${r.k / r.n * 100}%"></i></i><span>${r.k} of ${r.n}</span></div></li>`).join('')}</ul>` : ''}`;
   }
   // The settings about studying sit on the Plan page.
   const studyHTML = () => `<section class="band" id="study"><div class="wrap narrow">
       <h2>Study settings</h2>
-      <p class="lbl">Questions a day</p>
-      ${seg('daily', GOALS.map(n => [n, n]), 'Daily goal', dailyGoal(set().daily))}
-      <label class="lbl">Or your own number <input type="number" id="pdaily" min="1" max="500" inputmode="numeric" value="${dailyGoal(set().daily)}"></label>
-      <p class="muted small">Counts toward your streak. A study plan still sets its own target for each day.</p>
       ${onOff('freeze', 'Streak freeze', 'One missed day a week keeps your streak', !!set().freeze)}
       ${onOff('later', 'Explanations at the end', 'Practice moves straight to the next question', !!set().later)}
       <p class="lbl">Questions in a new set</p>${seg('setLen', [['', 'Last used'], [10, 10], [20, 20], [50, 50]], 'Set length')}
@@ -78,12 +73,11 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     </div></section>`;
   const save = (key, value) => { set()[key] = value; applyLook(set()); editMeta('settings', { [key]: value }).then(() => toast('Saved.')); };
   const prefs = (root, again) => {
-    document.querySelectorAll(`${root} [data-pref]`).forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); save(pref, pref === 'daily' || pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
+    document.querySelectorAll(`${root} [data-pref]`).forEach(b => b.onclick = () => { const { pref, v } = b.dataset; if (pref === 'face' && set().photo) save('photo', ''); if (pref === 'accent') save('accents', [...new Set([...(set().accents || []), set().accent || '', v])]); save(pref, pref === 'setLen' && v ? +v : v); again(`[data-pref="${pref}"][data-v="${v}"]`); });
     document.querySelectorAll(`${root} [data-switch]`).forEach(i => i.onchange = () => save(i.dataset.switch, i.checked));
   };
   function bindStudy(again) {
     prefs('#study', again);
-    $('#pdaily').onchange = e => { save('daily', dailyGoal(e.target.value)); again('#pdaily'); };
     $('#remind').onchange = e => save('remind', e.target.value);
     $('#ics').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics($('#remind').value || '17:00', location.origin + '/')], { type: 'text/calendar' })); a.download = 'getglass-reminder.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
     if ($('#install')) $('#install').onclick = () => offer.prompt();
@@ -104,7 +98,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
   const html = () => `
     <div class="card">
       <div class="who">
-        ${picture('big')}
+        <button type="button" class="pfp" id="pfp" aria-label="Change profile picture">${picture('big')}<span class="cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></span></button>
         <div><p class="name" id="who-name">${esc(set().nick || 'Add your name')}</p>
         <p class="muted"><span id="who-user">${username() ? '@' + esc(username()) : 'No username yet'}</span>${set().event ? ` <span class="pill event">${esc(set().event)}</span>` : ''}</p>
         <p class="muted small">${[set().school, set().grade && (set().grade === 'College' ? 'College' : 'Grade ' + set().grade), S.me.email].filter(Boolean).map(esc).join(' · ')}</p></div>
@@ -142,7 +136,7 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
       <p class="lbl">Text size</p>${seg('text', SIZES, 'Text size')}
       <p class="lbl">Open GetGlass on</p>${seg('start', STARTS, 'Start page')}
       ${onOff('graphs', 'Graphs on Home', 'Your pace, weak topics and scores', set().graphs !== false)}
-      ${onOff('showStreak', 'Streak on Home', 'Days in a row you met your goal', set().showStreak !== false)}
+      ${onOff('showStreak', 'Streak on Home', 'Days in a row with 10 or more answers', set().showStreak !== false)}
       ${onOff('calm', 'Reduce motion', 'Turns off transitions and animations', !!set().calm)}
       ${onOff('focus', 'Focus mode', 'Only the question while you study', !!set().focus)}
       ${onOff('readable', 'Readable font', 'A wider, more spaced typeface', !!set().readable)}
@@ -166,11 +160,12 @@ export function makeProfile({ S, $, esc, goal, editMeta, toast, sessions, learne
     };
     if (mine?.email !== S.me.email) { const email = S.me.email; api('GET', '/me/username').then(r => { mine = { email, username: r.username }; if ($('#puser') && !$('#puser').value) { $('#puser').value = r.username; if (r.username) $('#who-user').textContent = '@' + r.username; } }).catch(() => {}); }
     // The picker is made when asked for, so it only ever takes a picture.
-    $('#pphoto').onclick = () => {
+    const choose = from => () => {
       const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-      pick.onchange = async () => { try { save('photo', await shrink(pick.files[0])); again('#pphoto'); } catch { toast('That file isn\'t a picture this browser can read.', true); } };
+      pick.onchange = async () => { try { save('photo', await shrink(pick.files[0])); again(from); } catch { toast('That file isn\'t a picture this browser can read.', true); } };
       pick.click();
     };
+    $('#pphoto').onclick = choose('#pphoto'); $('#pfp').onclick = choose('#pfp');
     if ($('#nophoto')) $('#nophoto').onclick = () => { save('photo', ''); again('#pphoto'); };
     prefs('#main', again);
     const g = $('.gscroll'); if (g) g.scrollLeft = g.scrollWidth;

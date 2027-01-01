@@ -39,7 +39,7 @@ export function makeChallenge({ S, $, main, esc, many, toast, letter, editMeta, 
       ${nameBox()}<label class="lbl">Send it to a username <input type="text" id="cto" maxlength="21" autocapitalize="none" spellcheck="false" placeholder="Optional" value="${esc(sendTo)}"></label><p class="row"><button class="btn primary" id="make">New challenge</button></p>
       ${l.length ? `<h2>Your challenges</h2><ul class="list">${l.map(c => `<li><button data-c="${esc(c.code)}"><b>${c.yours ? 'Yours' : `From ${esc(c.by)}`}, ${new Date(c.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</b><span>${c.mine == null ? 'Not played yet' : `You got ${c.mine}`}, ${many(c.players, 'player')}</span></button></li>`).join('')}</ul>` : ''}`);
     document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => open(b.dataset.c));
-    $('#make').onclick = async () => { const name = nick(); if (!name) return; $('#make').disabled = true; try { open((await api('POST', '/challenge', { name, to: $('#cto').value.trim() })).code); } catch (e) { toast(e.status === 0 ? 'Challenges need internet.' : e.message, true); if ($('#make')) $('#make').disabled = false; } };
+    $('#make').onclick = async () => { const name = nick(); if (!name) return; $('#make').disabled = true; try { const { code: made } = await api('POST', '/challenge', { name, to: $('#cto').value.trim() }); const sent = (S.meta.settings.sent || 0) + 1; S.meta.settings.sent = sent; editMeta('settings', { sent }); open(made); } catch (e) { toast(e.status === 0 ? 'Challenges need internet.' : e.message, true); if ($('#make')) $('#make').disabled = false; } };
   }
   function board(d) {
     const done = d.mine != null;
