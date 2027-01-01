@@ -849,7 +849,7 @@ addEventListener('keydown', e => {
   if (location.hash !== '#practice' || !S.practice || S.practice.showSummary || S.mixing || (tg && tg.closest('input,textarea,select'))) return;
   const P = S.practice;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key, action = Object.keys(keys()).find(a => keys()[a] === pressed);
+  const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key, action = keysOn() && Object.keys(keys()).find(a => keys()[a] === pressed);
   const at = ['a', 'b', 'c', 'd'].indexOf(action); // the place on the screen, whatever that choice's saved key is
   if (action === 'flag') $('#flag')?.click();
   else if ((action === 'guess' || action === 'unsure') && !P.revealed && P.picked) $(`[data-sure="${action}"]`)?.click();
@@ -1326,8 +1326,10 @@ function viewProgress() {
 // Each person picks their own keys. None are set until they do.
 const KEY_ACTIONS = [['a', 'Pick A'], ['b', 'Pick B'], ['c', 'Pick C'], ['d', 'Pick D'], ['unsure', 'Check as Unsure'], ['guess', 'Check as a Guess'], ['skip', 'Skip'], ['flag', 'Flag']];
 const keys = () => S.meta.settings.keys || {};
+const keysOn = () => S.meta.settings.hotkeys ?? Object.keys(keys()).length > 0;
 const keyName = k => k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k;
 function bindKeys() {
+  $('#hkon').onchange = e => { S.meta.settings.hotkeys = e.target.checked; saveMeta(S.meta.settings); $('#hkset').hidden = !e.target.checked; };
   const set = (action, key) => {
     const next = Object.fromEntries(Object.entries(keys()).filter(([a, k]) => a !== action && k !== key)); // a key does one thing
     if (key) next[action] = key;
@@ -1354,8 +1356,9 @@ function viewData() {
     ${PROFILE.html()}
     <div class="panel keys">
       <h2>Hotkeys</h2>
-      <p>Click a box, then press the key you want for it. Escape cancels and Backspace clears. Enter always checks your answer as Sure and moves on.</p>
-      <ul class="keylist">${KEY_ACTIONS.map(([a, label]) => `<li><span>${label}</span><button type="button" class="btn small" data-key="${a}" aria-label="Key for ${label}: ${keys()[a] ? keyName(keys()[a]) : 'not set'}">${keys()[a] ? keyName(keys()[a]) : '<em>Set Key</em>'}</button></li>`).join('')}</ul>
+      <label class="switch"><span><b>Use Hotkeys</b><small>Answer with your own keys</small></span><input type="checkbox" role="switch" id="hkon" ${keysOn() ? 'checked' : ''}></label>
+      <div id="hkset" ${keysOn() ? '' : 'hidden'}><p>Click a box, then press the key you want for it. Escape cancels and Backspace clears. Enter always checks your answer as Sure and moves on.</p>
+      <ul class="keylist">${KEY_ACTIONS.map(([a, label]) => `<li><span>${label}</span><button type="button" class="btn small" data-key="${a}" aria-label="Key for ${label}: ${keys()[a] ? keyName(keys()[a]) : 'not set'}">${keys()[a] ? keyName(keys()[a]) : '<em>Set Key</em>'}</button></li>`).join('')}</ul></div>
     </div>
     <div class="panel">
       <h2 id="sec-account">Where It's Saved</h2>
@@ -1437,7 +1440,7 @@ const TESTS = makeTests({
 const GOAL = makeGoal({ S, $, esc, saveMeta });
 const BOARD = makeBoard({ S, $, esc, save: board => editMeta('settings', { board }), redraw: () => route() });
 const PAIRS_PAGE = makePairs({ $, main, esc });
-const HISTORY = makeHistory({ S, main, esc, many, confirmInline, isTest, scoreOf: s => TESTS.scoreOf(s), savePlan: doc => { S.meta.plan = { ...doc, updatedAt: Date.now() }; saveMeta(S.meta.plan); },
+const HISTORY = makeHistory({ S, main, esc, many, confirmInline, isTest, scoreOf: s => TESTS.scoreOf(s),
   open: s => { if (!s.endedAt) return resumeSet(s.id); leaveSet(); S.practice = { session: s, showSummary: true }; location.hash = '#practice'; },
   drop: async id => { if (S.practice?.session.id === id) S.practice = null; try { await S.store.del('sessions', id); S.sessions.delete(id); } catch (e) { toast('Not deleted: ' + (e.message || e.code), true); } } });
 const SOCIAL = makeSocial({ S, $, main, esc, toast, challenge: u => { CHALLENGE.to(u); location.hash = '#challenge'; }, card: () => {
