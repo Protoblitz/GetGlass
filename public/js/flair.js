@@ -2,14 +2,27 @@
 // and a small burst when today is done. The numbers are pure, so they can be tested.
 import { localISO } from './model.js';
 
-export const FLAMES = [[0, 'cold', 'No streak yet'], [1, 'spark', 'Spark'], [3, 'kindle', 'Kindling'], [7, 'fire', 'On fire'], [14, 'blaze', 'Blaze'], [30, 'inferno', 'Inferno'], [50, 'blue', 'Blue flame'], [100, 'violet', 'Violet flame'], [200, 'jade', 'Emerald flame'], [300, 'legend', 'Legend']];
+export const FLAMES = [[0, 'cold', 'No streak yet'], [1, 'spark', 'Spark'], [3, 'kindle', 'Kindling'], [7, 'fire', 'On fire'], [14, 'pink', 'Pink flame'], [30, 'violet', 'Violet flame'], [50, 'blue', 'Blue flame'], [100, 'emerald', 'Emerald flame'], [200, 'ice', 'Ice flame'], [300, 'rainbow', 'Rainbow flame']];
 export function tier(days) {
   let i = 0; while (FLAMES[i + 1] && days >= FLAMES[i + 1][0]) i++;
   return { level: i, key: FLAMES[i][1], name: FLAMES[i][2], next: FLAMES[i + 1] ? { days: FLAMES[i + 1][0], name: FLAMES[i + 1][2] } : null };
 }
+const LOOKS = {
+  cold: [['#a9a9af', '#7c7c83'], '#d4d4d8'],
+  spark: [['hsl(47 100% 67%)', 'hsl(43 100% 51%)'], 'hsl(51 100% 88%)'],
+  kindle: [['hsl(27 100% 64%)', 'hsl(23 100% 48%)'], 'hsl(31 100% 88%)'],
+  fire: [['hsl(2 90% 63%)', 'hsl(-2 90% 47%)'], 'hsl(6 100% 88%)'],
+  pink: [['hsl(332 88% 69%)', 'hsl(328 88% 53%)'], 'hsl(336 100% 88%)'],
+  violet: [['hsl(268 85% 72%)', 'hsl(264 85% 56%)'], 'hsl(272 100% 88%)'],
+  blue: [['hsl(213 92% 66%)', 'hsl(209 92% 50%)'], 'hsl(217 100% 88%)'],
+  emerald: [['hsl(154 72% 56%)', 'hsl(150 72% 40%)'], 'hsl(158 100% 88%)'],
+  ice: [['hsl(203 95% 81%)', 'hsl(199 95% 65%)'], '#fff'],
+  rainbow: [['#f87171', '#facc15', '#4ade80', '#60a5fa', '#c084fc'], '#fff'],
+};
+let drawn = 0; // each flame needs its own gradient: a shared one vanishes when the first that used it is hidden
 export function flame(days, cls = '') {
-  const t = tier(days);
-  return `<svg class="flame f-${t.key} ${cls}" viewBox="0 0 32 40" role="img" aria-label="${t.name}">${t.level >= 5 ? '<path class="halo" d="M16 1c3 7 14 11 14 23a14 15 0 0 1-28 0C2 17 6 14 8 10c1 4 3 5 4 5C11 9 13 4 16 1z"/>' : ''}<path class="out" d="M17 4c1 8 11 11 11 21a12 13 0 0 1-24 0c0-6 3-9 5-12 0 4 2 6 4 6-1-6 1-11 4-15z"/><path class="mid" d="M16.500 17c1 5 6.500 7 6.500 13a7 7.500 0 0 1-14 0c0-3 1.500-5 3-6.500 0 2 1 3 2.500 3-.500-4 .500-7 2-9.500z"/>${t.level >= 3 ? '<path class="core" d="M16 28c1 2 3.500 3 3.500 6a3.500 3.500 0 0 1-7 0c0-3 2.500-4 3.500-6z"/>' : ''}</svg>`;
+  const t = tier(days), [stops, core] = LOOKS[t.key], id = `flame${++drawn}`;
+  return `<svg class="flame f-${t.key} ${cls}" viewBox="13 6 40 57" role="img" aria-label="${t.name}"><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient><path class="out" fill="url(#${id})" d="M34 8c2 12 18 17 18 33a19 20 0 0 1-38 0c0-9 4-14 8-18 0 6 3 9 6 9-2-9 0-18 6-24z"/><path class="core" fill="${core}" d="M33 34c2 6 9 9 9 17a10 10 0 0 1-20 0c0-4 2-7 4-9 0 3 2 4 4 4-1-5 0-9 3-12z"/></svg>`;
 }
 
 // Each is [name, how many it takes, which number it goes by, picture].
