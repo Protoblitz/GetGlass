@@ -96,7 +96,8 @@ create table if not exists reports (
   reason text not null,
   at timestamptz not null default now(),
   unique (email, qid)
-);`;
+);
+alter table reports alter column email drop not null;`;
 
 export function getPool() {
   if (!pool) {

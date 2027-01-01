@@ -1,6 +1,7 @@
 // Skill flashcards (#skills): one card per performance indicator, in the order past exams used them most, at the level someone is getting
 // ready for first. The back shows how exams have asked about it. How each card went is the meta item "skills", one field per skill,
 // { b: step, at }, so two devices can each save their own.
+import { REPORT_BTN } from './report.js';
 import { COMPETITION, countsIn, piLabel, scorable } from './model.js';
 import { dayStart } from './scheduler.js';
 
@@ -55,12 +56,13 @@ export function makeSkills(app) {
     const c = R.list[R.i], n = examCounts(app.questions(), COMPETITION.level), was = saved()[c.pi], say = g => { const d = WAIT[stepAfter(was, g)]; return d ? many(d, 'day') : 'today'; };
     main.innerHTML = `
     <section class="band"><div class="wrap narrow">
-      <div class="qhead"><button id="out">Exit</button><span>${R.i + 1} of ${R.list.length}</span></div>
+      <div class="qhead"><button id="out">Exit</button><span>${R.i + 1} of ${R.list.length}</span>${REPORT_BTN}</div>
       <div class="card"><p class="muted small">${esc(c.ia || '')}. On ${seen(c, n)}</p><h1 class="stem" tabindex="-1">${esc(c.name)}</h1>
       ${R.open ? `<div class="from"><p class="muted small">How exams have asked about it</p>${c.qs.slice(0, 2).map(q => `<div class="ask"><p>${esc(q.stem)}</p><p class="key">${esc(q.choices.find(x => x.key === q.answer)?.text || '')}</p>${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</div>`).join('')}</div>` : '<p class="muted">Explain it out loud, as if a judge asked. Then check.</p>'}</div>
       ${R.open ? `<div class="grades">${GRADES.map(([k, l]) => `<button class="btn${k === 'good' ? ' primary' : ''}" data-g="${k}">${l}<small>${say(k)}</small></button>`).join('')}</div>` : '<div class="act"><button class="btn primary" id="turn">Show Answer</button></div>'}
     </div></section>`;
     $('#out').onclick = () => { R = null; view(); scrollTo(0, 0); };
+    $('#report').onclick = () => app.report(`skill:${c.pi}`, c.name);
     if ($('#turn')) $('#turn').onclick = () => { R.open = true; card(); $('[data-g="good"]').focus({ preventScroll: true }); };
     document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
       save(c.pi, b.dataset.g); R.n++; if (b.dataset.g === 'again') R.list.push(c); // back at the end of this round

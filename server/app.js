@@ -1,6 +1,7 @@
 // The API handles sign-in, study sync, chapter activity and role-play grading.
 // Study records belong to the signed-in account, even if a different account is open in an old tab.
 import { readBank } from './bank.js';
+import { isPreview, preview } from './preview.js';
 import { randomInt } from 'node:crypto';
 import { ensureSchema, query, tx } from './db.js';
 import { sha256, newToken, googleIdentity, sameInbox, cookie, readCookie, LOGIN, NONCE, LOGIN_DAYS, IDLE_SECONDS } from './auth.js';
@@ -51,6 +52,12 @@ async function limit(key, max, minutes, say = 'Too many tries. Wait 15 minutes a
 }
 const traffic = async (me, bytes) => { if (!me.is_admin && bytes > BIG) await limit('traffic:' + me.email, KB_PER_HOUR, 60, 'That\'s a lot of data at once. Try again in an hour.', Math.ceil(bytes / 1000)); };
 const stored = async () => Number((await query('select pg_database_size(current_database()) as n')).rows[0].n);
+async function mayReport(me, req) {
+  const say = 'That\'s a lot of reports for one day. Try again tomorrow.';
+  if (me) return limit('report:' + me.email, 30, 1440, say);
+  await limit('report:' + ipOf(req), 30, 1440, say); // a whole school can share one address
+  await limit('report:guests', 200, 1440, say);
+}
 const ipOf = req => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
 
 async function signIn(res, email, remember, previous) {
@@ -172,10 +179,17 @@ const routes = {
     return { username: m.username, card: cleanCard(m.card), you: m.email === me.email };
   } },
 
-  'POST /report': { async run({ me, body }) {
+  // Reports and feedback come from anyone. A guest's have no email, and are limited by address and in total.
+  'POST /report': { open: true, async run({ me, req, body }) {
     const qid = words(body.qid, 200), reason = words(body.reason, 300); if (!qid || !reason) throw new Http(400, 'Say what is wrong first.');
-    await limit('report:' + me.email, 30, 1440, 'That\'s a lot of reports for one day. Try again tomorrow.');
-    await query('insert into reports (email, qid, stem, reason) values ($1, $2, $3, $4) on conflict (email, qid) do update set reason = excluded.reason, at = now()', [me.email, qid, words(body.stem, 600), reason]);
+    await mayReport(me, req);
+    await query('insert into reports (email, qid, stem, reason) values ($1, $2, $3, $4) on conflict (email, qid) do update set reason = excluded.reason, at = now()', [me?.email ?? null, qid, words(body.stem, 600), reason]);
+    return { ok: true };
+  } },
+  'POST /feedback': { open: true, async run({ me, req, body }) {
+    const text = words(body.text, 280), kind = ['Idea', 'Bug', 'Other'].includes(body.kind) ? body.kind : 'Other'; if (!text) throw new Http(400, 'Write your feedback first.');
+    await mayReport(me, req);
+    await query('insert into reports (email, qid, stem, reason) values ($1, $2, $3, $4)', [me?.email ?? null, `feedback:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, kind, text]);
     return { ok: true };
   } },
   'GET /reports': { admin: true, async run() { return { list: (await query('select id, email, qid, stem, reason, at from reports order by at desc limit 200')).rows }; } },
@@ -475,6 +489,7 @@ export default async function handler(req, res) {
   };
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (isPreview(process.env)) return send(...preview(req.method, url.pathname.replace(/^\/api/, '')));
     const route = routes[`${req.method} ${url.pathname.replace(/^\/api/, '')}`];
     if (!route) throw new Http(404, 'Not found.');
     if (req.method !== 'GET') {

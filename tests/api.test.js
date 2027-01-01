@@ -328,6 +328,14 @@ test('sharing is off until turned on, reports reach only the owner, and assignme
   assert.equal((await kim('POST', '/report', { qid: 'q1', stem: 's', reason: '' })).status, 400);
   assert.equal((await kim('POST', '/report', { qid: 'q1', stem: 's', reason: 'typo' })).status, 200);
   assert.equal((await lee('GET', '/reports')).status, 403); assert.equal((await owner('GET', '/reports')).list.length, 1);
+  const guest = client('10.0.0.43');
+  assert.equal((await guest('POST', '/report', { qid: 'q1', stem: 's', reason: 'typo' })).status, 200);
+  assert.equal((await guest('POST', '/feedback', { kind: 'Bug', text: '' })).status, 400);
+  assert.equal((await guest('POST', '/feedback', { kind: 'Bug', text: 'stuck' })).status, 200);
+  const all = (await owner('GET', '/reports')).list; assert.equal(all.length, 3); assert.equal(all.filter(r => r.email === null).length, 2);
+  for (let i = 0; i < 28; i++) await guest('POST', '/feedback', { text: 'again' });
+  assert.equal((await guest('POST', '/feedback', { text: 'again' })).status, 429);
+  assert.equal((await guest('GET', '/reports')).status, 401);
   assert.equal((await lee('POST', '/chapter/task', { ia: 'Selling', n: 5, due: '2027-01-02' })).status, 404);
   const made = await lee('POST', '/chapter', { name: 'DECA', advisor: 'Lee' }); await kim('POST', '/chapter/join', { code: made.code, name: 'Kim' });
   const waiting = await lee('GET', '/chapter'); await lee('POST', '/chapter/allow', { id: waiting.waiting[0].id });

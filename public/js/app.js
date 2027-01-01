@@ -27,7 +27,10 @@ import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
-import { startTour } from './tour.js';
+import { startTour, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
+import { EVENTS } from './events.js';
+import { openReport, REPORT_BTN, FEEDBACK, bindFeedback } from './report.js';
+import { makeDaily, dailyStreak, answeredToday } from './daily.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -239,14 +242,99 @@ async function boot() {
   const open = [...S.sessions.values()].filter(x => !x.endedAt && x.queue && x.queue.slice(x.idx).some(id => S.questions.has(id))).sort((a, b) => b.startedAt - a.startedAt)[0];
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
   // Someone brand new is shown around first, once. An invite or a link to a page goes straight there.
-  const tour = !sessions().length && !S.meta.settings.toured && ['', '#home'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
-  if (guest && !sessions().length && !tour) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
+  const tour = !sessions().length && !S.meta.settings.toured && ['', '#home', '#sample'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
+  if (guest && !sessions().length && !tour && !S.meta.settings.toured) { await GUESTS.start(); if (S.practice) return; } // without a tour, the button opens the first question right away
+  if (location.hash === '#sample') history.replaceState(null, '', '#home');
   route();
-  if (tour) startTour({ last: guest ? 'Start Practicing' : 'Done', onEnd: () => {
-    S.meta.settings.toured = true; editMeta('settings', { toured: true });
-    if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true });
-  } });
+  if (tour) beginTour(() => main.focus({ preventScroll: true }));
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
+}
+
+// ---- Onboarding: who you are, then the site, then your first question ----
+const tourOff = () => localStorage.getItem('study-tour') === 'off';
+const keepSettings = fields => { Object.assign(S.meta.settings, fields); editMeta('settings', fields); };
+// Name and event for everyone; a username only for an account, because the server keeps those unique.
+function setupCard() {
+  const set = S.meta.settings, guest = S.me.guest, opt = e => `<option ${e === set.event ? 'selected' : ''}>${esc(e)}</option>`;
+  return {
+    title: 'Welcome to GetGlass', text: guest ? 'First, who are you? Sign in later to pick a username.' : 'First, who are you? You can change these later.',
+    html: `<label class="lbl">Your Name <input type="text" id="tname" maxlength="40" autocomplete="name" value="${esc(set.nick || '')}"></label>
+      ${guest ? '' : '<label class="lbl">Username <input type="text" id="tuser" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers, . or _"></label>'}
+      <label class="lbl">DECA Event <select id="tevent"><option value="">Not Sure Yet</option>${EVENTS.map(([group, list]) => `<optgroup label="${group}">${list.map(opt).join('')}</optgroup>`).join('')}</select></label>`,
+    async save(form) {
+      const user = form.querySelector('#tuser')?.value.trim();
+      if (user) try { await api('POST', '/me/username', { username: user }); } catch (e) { if (e.status) return e.message; }
+      const nick = form.querySelector('#tname').value.replace(/\s+/g, ' ').trim(), event = form.querySelector('#tevent').value;
+      keepSettings({ ...(nick && { nick }), ...(event && { event }) });
+    },
+  };
+}
+// The first run goes: who you are, a sample question on the practice screen, then the rest of the site.
+// INTRO holds where someone is in that. A first run can't be left; a replay from Profile can.
+let INTRO = null;
+function beginTour(then, required = true) {
+  INTRO = null;
+  startTour({ stops: [], cards: [setupCard()], required, last: 'Next', onEnd: skipped => {
+    if (skipped) return then();
+    INTRO = { required, then, stage: 'sample', pick: null, out: [], tried: null, solved: false, shown: {} };
+    location.hash = '#sample';
+  } });
+  // A username they already have shows up once the server answers.
+  if (!S.me.guest) api('GET', '/me/username').then(r => { const el = $('#tuser'); if (el && !el.value) el.value = r.username; }).catch(() => {});
+}
+function endIntro() {
+  const { then } = INTRO; INTRO = null;
+  keepSettings({ toured: true });
+  then();
+}
+// Shows one part of the walkthrough over the page just drawn, once.
+function introTour(name, stops, last, after) {
+  setTimeout(() => {
+    const I = INTRO;
+    if (!I || I.shown[name] || $('#tour')) return;
+    I.shown[name] = true;
+    startTour({ stops, required: I.required, menu: name === 'site', last, onEnd: skipped => skipped ? endIntro() : after?.() });
+  }, 0);
+}
+const SAMPLE = ['Correct', 'Incorrect', 'Incorrect', 'Incorrect'];
+// Looks and works like a practice question, but is made up: nothing is saved or scored.
+function viewSample() {
+  const I = INTRO;
+  if (!I) { history.replaceState(null, '', '#home'); return route(); }
+  document.body.classList.add('studying');
+  const choice = (text, i) => {
+    const k = 'ABCD'[i], kind = I.solved ? (i ? 'rest' : 'right') : k === I.tried ? 'wrong' : k === I.pick ? 'picked' : '', off = !I.solved && I.out.includes(k);
+    const label = I.solved && !i ? 'Correct' : kind === 'wrong' ? 'Your answer' : '';
+    return `<div class="opt1"><button class="choice ${kind}${off ? ' off' : ''}" data-k="${k}" ${I.solved ? 'disabled' : ''} aria-pressed="${k === I.pick}">${letter(i)}<span>${text}${label ? `<small>${label}</small>` : ''}</span>${kind === 'right' ? ICON.check : kind === 'wrong' ? ICON.cross : ''}</button>${I.solved ? '' : outBtn({ key: k, text }, off)}</div>`;
+  };
+  main.innerHTML = `
+  <section class="study sampleq ${S.hideNums ? 'shut' : ''}">
+    ${numsPanel(`<li class="${I.solved ? 'g ' : ''}c"><button aria-current="true" aria-label="Question 1" title="The question you are on">1</button></li>`, 'Questions in this set', '')}
+    <div class="q ${I.solved ? 'done' : ''}">
+      <div class="qhead"><button id="quit">Exit</button>${countBtn('Question 1 of 1')}<span class="qacts">${REPORT_BTN}<button class="flag" id="flag">${ICON.flag}Flag</button></span></div>
+      <div class="line" role="img" aria-label="Sample question"><i class="${I.solved ? 'g' : 'c'}"></i></div>
+      <p class="mix"><span>Sample question</span></p>
+      <h1 class="stem" tabindex="-1">Sample Question 1 (Selling): which choice is marked correct?</h1>
+      <div class="choices">${SAMPLE.map(choice).join('')}</div>
+      ${I.solved ? `
+      <div class="why" id="why" tabindex="-1"><p><b>Why it's right:</b> it is the choice marked correct. Real questions explain themselves here.</p></div>
+      <div class="act"><button class="btn primary" id="next">Next</button></div>` : `
+      <p role="alert">${I.tried ? 'Not that one. Try again.' : ''}</p>
+      <div class="act how"><p id="howsure"><span>How sure are you?</span></p><div class="sure3" role="group" aria-labelledby="howsure">${['Guess', 'Unsure', 'Sure'].map(l => `<button class="btn" data-sure="${l.toLowerCase()}">${l}</button>`).join('')}</div></div>`}
+    </div>
+  </section>`;
+  const redraw = focus => { viewSample(); if (focus) $(focus)?.focus({ preventScroll: true }); };
+  document.querySelectorAll('.choice').forEach(b => b.onclick = () => { I.pick = b.dataset.k; I.tried = null; I.out = I.out.filter(k => k !== I.pick); redraw(`.choice[data-k="${I.pick}"]`); });
+  document.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const k = b.dataset.out; I.out = I.out.includes(k) ? I.out.filter(x => x !== k) : [...I.out, k]; if (I.pick === k) I.pick = null; redraw(`[data-out="${k}"]`); });
+  document.querySelectorAll('[data-sure]').forEach(b => b.onclick = () => {
+    if (!I.pick) return toast('Pick a choice first.');
+    if (I.pick === 'A') I.solved = true; else { I.tried = I.pick; I.pick = null; }
+    redraw(I.solved ? '#next' : null);
+  });
+  for (const id of ['quit', 'flag', 'report']) { const b = $('#' + id); if (b) b.onclick = () => toast('This works on real questions. Answer the sample first.'); }
+  bindNums();
+  if (I.solved) { $('#next').onclick = () => { I.stage = 'site'; location.hash = '#home'; }; introTour('answer', ANSWER_STOPS, 'Got It'); }
+  else introTour('question', QUESTION_STOPS, 'Got It');
 }
 
 // Changes made on another device while this page is open.
@@ -397,7 +485,7 @@ function toast(msg, bad) {
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
-const ROUTES = { home: viewToday, history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), people: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, 'mock-tests': () => TESTS.view(), questions: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), flashcards: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), profile: viewData, members: () => S.me.admin ? viewPeople(toast) : viewToday() };
+const ROUTES = { sample: viewSample, home: viewToday, daily: () => DAILY.view(), history: () => HISTORY.view(), pairs: () => PAIRS_PAGE.view(), people: () => SOCIAL.view(), reports: () => SOCIAL.reports(), plan: () => PLANNER.view(), practice: viewPractice, 'mock-tests': () => TESTS.view(), questions: viewBank, progress: viewProgress, mistakes: () => MISTAKES.view(), topics: () => TOPIC_MAP.view(), flashcards: () => SKILLS.view(), roleplay: () => ROLEPLAY.view(), chapter: () => CHAPTER.view(), tutoring: viewTutoring, cards: () => CARDS.view(), challenge: () => CHALLENGE.view(), profile: viewData, members: () => S.me.admin ? viewPeople(toast) : viewToday() };
 // Names the pages had before. Old bookmarks and shared links still open the right one.
 const RENAMED = { today: 'home', test: 'mock-tests', skills: 'flashcards', bank: 'questions', who: 'people', data: 'profile' };
 function route() {
@@ -417,11 +505,15 @@ function route() {
   const P = name === 'practice' && S.practice;
   setGoal(S.meta.settings); rerate();
   cheer(); // before the page draws, so opening Profile doesn't record one silently
+  // During a first run every page leads back to where they are in it. Signing in is always open.
+  if (INTRO?.required && name !== 'signin' && name !== (INTRO.stage === 'site' ? 'home' : 'sample')) { history.replaceState(null, '', INTRO.stage === 'site' ? '#home' : '#sample'); return route(); }
+  if (INTRO && !INTRO.required && name !== 'sample' && INTRO.stage === 'sample') INTRO = null;
   fn(); CHAPTER.send();
+  if (INTRO?.stage === 'site' && name === 'home') introTour('site', HOME_STOPS, 'Done', endIntro);
   main.focus({ preventScroll: true });
 }
 // The phone bar names the section, and pages inside a section say where they sit.
-const CRUMBS = { reports: ['profile', 'Profile', 'Reports'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
+const CRUMBS = { sample: ['practice', 'Practice', 'Sample Question'], reports: ['profile', 'Profile', 'Reports'], daily: ['home', 'Home', 'Daily Question'], pairs: ['flashcards', 'Flashcards', 'Confusing Pairs'], cards: ['flashcards', 'Flashcards', 'Key Terms'], challenge: ['mock-tests', 'Mock Tests', 'Challenge a friend'], topics: ['questions', 'Questions', 'Topic Map'], members: ['profile', 'Profile', 'Members'], tutoring: ['profile', 'Profile', 'Tutoring'] };
 function placeInShell(name, tab) {
   $('#where').textContent = tab === 'profile' ? 'Profile' : $(`#sections a[href="#${tab}"]`)?.textContent.trim() || 'GetGlass';
   const c = CRUMBS[name], el = $('#crumbs');
@@ -560,7 +652,7 @@ function viewToday() {
     glass: glass(level1),
     sets: !pick && list ? `<h2>Pick Up Where You Left Off</h2><ul class="list">${list}</ul>` : '',
     ...homeCards(),
-    streak: `<h2>Streak</h2><div class="streakw f-${tier(run.days).key}">${flame(run.days, 'huge')}<p><b class="big">${many(run.days, 'day')}</b></p></div><p class="muted small">${tier(run.days).name}. ${t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal} in your plan today` : `${run.today} answered today`}.</p>`,
+    streak: streaks(run.days, t),
     countdown: COMPETITION.noDate || days <= 0 ? '' : big('Countdown', many(days, 'day'), `until ${COMPETITION.level}`),
     ...graphs(h, exam),
   };
@@ -575,6 +667,12 @@ function viewToday() {
   if ($('#warm')) $('#warm').onclick = () => startSession({ mode: 'mixed', n: warm.length, only: new Set(warm), label: WARMUP });
   const stop = $('#stop'); if (stop) stop.onclick = () => endSet(set.id);
   bindStart();
+}
+// Both streaks in one card: showing up to study, and the daily ICDC question, which counts on its own.
+function streaks(days, t) {
+  const log = S.meta.settings.daily, done = answeredToday(log);
+  const row = (n, name, note) => `<div class="streakw f-${tier(n).key}">${flame(n, 'huge')}<p><b>${name}</b><small>${note}</small></p><b class="big" aria-label="${many(n, 'day')}">${n}</b></div>`;
+  return `<h2 class="two">Streaks</h2>${row(days, 'Study', t?.goal ? `${Math.min(t.done, t.goal)} of ${t.goal}` : many(days, 'day'))}${row(dailyStreak(log), 'Daily ICDC', `<a href="#daily">${done ? 'Done. See it' : 'Answer today\'s'}</a>`)}`;
 }
 // The cards under today, in the order and choice made on the profile.
 const weakTopics = () => iaStats(scored(), sessions(), level()).rows.filter(r => r.items && r.bankScorable).sort((a, b) => (a.firstN ? a.firstK / a.firstN : 1) - (b.firstN ? b.firstK / b.firstN : 1) || b.items - a.items).slice(0, 3).map(r => r.ia);
@@ -765,7 +863,7 @@ function viewPractice() {
   <section class="study ${S.hideNums ? 'shut' : ''}">
     ${numsPanel(nums, 'Questions in this set', s.items.length ? '<button class="btn small" id="done">End Set</button>' : '')}
     <div class="q ${shown ? 'done' : ''}">
-      <div class="qhead"><button id="quit">Exit</button>${countBtn(at)}${TESTS.clockHTML(s)}<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button></div>
+      <div class="qhead"><button id="quit">Exit</button>${countBtn(at)}${TESTS.clockHTML(s)}<span class="qacts">${REPORT_BTN}<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button></span></div>
       <div class="line${s.queue.length > 40 && !s.endless ? ' many' : ''}" role="img" aria-label="${good} right and ${got.length - good} wrong so far">${line}</div>
       <p class="mix"><span>${past ? 'Looking back' : again ? 'You missed this one earlier' : esc(mixName(s))}</span>${s.recipe || past ? '' : '<button class="link" id="mix">Change</button>'}</p>
       ${why ? `<p class="muted small">${esc(why)}</p>` : ''}
@@ -782,7 +880,6 @@ function viewPractice() {
         ${others.length ? `<details class="more"><summary>Why the Other${others.length > 1 ? 's are' : ' is'} Wrong</summary><ul>${others.map(c => `<li><b>${esc(c.text)}:</b> ${esc(dis[c.key])}</li>`).join('')}</ul></details>` : ''}
         <details class="more" ${q.notes ? 'open' : ''}><summary>${q.notes ? 'Your note' : 'Add a note'}</summary><textarea id="note" rows="2" aria-label="Your note on this question" placeholder="In your own words: why is the answer right?">${esc(q.notes)}</textarea><p></p></details>
         <details class="more"><summary>About This Question</summary><p class="muted small">${about.map(esc).join('<br>')}</p></details>
-        ${S.me.guest ? '' : '<details class="more"><summary>Report This Question</summary><p><input type="text" id="rtext" maxlength="300" aria-label="What is wrong" placeholder="Wrong answer, typo, unclear…"> <button class="btn small" id="rsend">Send</button></p><p class="muted small">Goes to the site owner with your email.</p></details>'}
       </div>
       <div class="act"><button class="btn primary" id="next">${past ? `Back to question ${s.idx + 1}` : s.idx + 1 < s.queue.length ? 'Next Question' : 'See Results'}</button></div>` : `
       <div class="act how"><p id="howsure"><span>How sure are you?</span>${s.endless || s.idx + 1 < s.queue.length ? '<button class="guess" id="skip" title="Come back to this one later">Skip</button>' : ''}</p><div class="sure3" role="group" aria-labelledby="howsure">${[['guess', 'Guess'], ['unsure', 'Unsure'], ['sure', 'Sure']].map(([v, l]) => `<button class="btn${picked && v === 'sure' ? ' primary' : ''}" data-sure="${v}" ${picked ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`}
@@ -805,7 +902,7 @@ function viewPractice() {
   if ($('#done')) $('#done').onclick = () => { keepNote(q); S.showNums = false; finish(); scrollTo(0, 0); };
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
-  if ($('#rsend')) $('#rsend').onclick = async () => { try { await api('POST', '/report', { qid: q.id, stem: q.stem, reason: $('#rtext').value }); $('#rtext').value = ''; toast('Reported.'); } catch (e) { toast(e.status === 0 ? 'Reporting needs internet.' : e.message, true); } };
+  if ($('#report')) $('#report').onclick = () => openReport({ api, toast, qid: q.id, stem: q.stem });
   document.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { keepNote(q); const item = s.items[s.items.length - 1]; item.why = b.dataset.why; saveSession(s); viewPractice(); $(`[data-why="${item.why}"]`).focus({ preventScroll: true }); });
 }
 
@@ -1398,7 +1495,9 @@ function viewData() {
       ${S.me.guest ? `<p>Only in this browser. <a href="#signin">Sign in</a> to sync it across devices.</p><p class="row"><button class="btn" id="wipe">Erase My Answers and Leave</button></p>` : `<p>Signed in as <b>${esc(S.me.email)}</b>. This account saves your answers, notes and questions and show up on any device you sign in on. Other people on the site can't open them. The site's owner can see your email, when you were last here and how many practice sets you've done, but not your answers. If you join a chapter, its advisor sees a summary of your practice, never your answers.</p>
       <p class="row"><button class="btn" id="signout">Sign Out</button></p>`}
     </div>
-    ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reported Questions</a><a class="btn" href="#members">See Who Has Signed In</a></p></div>` : ''}
+    ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reports and Feedback</a><a class="btn" href="#members">See Who Has Signed In</a></p></div>` : ''}
+    ${FEEDBACK}
+    <div class="panel"><h2>Tour</h2><p class="muted">See how everything works again.</p><p class="row"><button class="btn" id="replay">Replay the Tour</button></p></div>
     <div class="panel">
       <h2>Use It Without Internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
@@ -1428,6 +1527,8 @@ function viewData() {
     setTheme(b.dataset.themeSet);
   });
   bindKeys();
+  bindFeedback({ api, toast });
+  $('#replay').onclick = () => { location.hash = '#home'; setTimeout(() => beginTour(() => main.focus({ preventScroll: true }), false), 50); };
   if ($('#signout')) $('#signout').onclick = signOut;
   if ($('#wipe')) $('#wipe').onclick = e => { if (confirmInline(e.target, 'Click again. This can\'t be undone')) forgetHere(); };
   PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
@@ -1466,7 +1567,10 @@ async function viewTutoring() {
     <p class="row"><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Pick a Time</a></p>
     <p class="muted small">Booking opens on another site. If you're under 18, ask a parent or your advisor first. Nothing from GetGlass is sent there.</p>`);
 }
+const DAILY = makeDaily({ main, esc, many, flame, tier, questions, log: () => S.meta.settings.daily, save: daily => { S.meta.settings.daily = daily; editMeta('settings', { daily }); } });
+const report = (qid, stem) => openReport({ api, toast, qid, stem });
 const TESTS = makeTests({
+  report,
   S, $, main, esc, many, toast, fmtDate, confirmInline, ICON, DIFF, MODES, LEVEL_NAME, NO_AREA, questions, sessions, level, levelsHere,
   editQ, saveSession, saveMeta, startSession, leaveSet, finish, bindNums, crossed, cross, outBtn, numsPanel, countBtn, counts, leftOut, keyNote, shareSet: keepMix, letter, toStem, ratings: () => RATINGS,
   go: hash => { if (location.hash === hash) route(); else location.hash = hash; }, note,
@@ -1489,7 +1593,7 @@ function awardStats() {
     sent: S.meta.settings.sent || 0, accents: S.meta.settings.accents || [], examDay: COMPETITION.noDate ? null : COMPETITION.startDate }) };
 }
 const PROFILE = makeProfile({ awards: awardStats, strengths: () => iaStats(scored(), sessions(), level()).rows.filter(r => r.firstN >= 5).map(r => ({ ia: r.ia, k: r.firstK, n: r.firstN })).sort((a, b) => b.k / b.n - a.k / a.n).slice(0, 3), api, S, $, esc, goal: GOAL, editMeta, toast, sessions, learned: () => homeStats(scored(), sessions()).learned });
-const SKILLS = makeSkills({ S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
+const SKILLS = makeSkills({ report, S, $, main, esc, many, questions, editMeta, tabs: on => TESTS.tabs(on) });
 const CHAPTER = makeChapter({ practice: ia => startSession({ mode: 'adaptive', n: 20, ia: [ia] }), topics: () => [...new Set(questions().filter(scorable).map(q => q.ia).filter(Boolean))].sort(), S, $, main, esc, many, toast, confirmInline, editMeta, scored, sessions, stats: () => iaStats(scored(), sessions(), level()), tests: () => TESTS.scores() });
 const ROLEPLAY = makeRoleplay({ S, $, main, esc, many, toast, confirmInline, saveMeta, fmtDate, letter, tabs: on => TESTS.tabs(on), sent: () => CHAPTER.send() });
 const MISTAKES = makeMistakes({ S, $, main, esc, many, questions, scored, sessions, startSession, noArea: NO_AREA });

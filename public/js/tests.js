@@ -2,6 +2,8 @@
 // app.js passes in its state and helpers, so this file never touches storage or the router directly.
 import { BLUEPRINTS, ACTIVE_BLUEPRINT, COMPETITION, DIFFICULTIES, NO_TOPIC, difficulty, iaStats, normText, resumeAt, scorable, shownChoices } from './model.js';
 import { examsAt, pickExams, buildTest, gradeTest, isTest, markAnswer, pacing, switches, paceFor, poolOf, resplit, shareOut, swapFor, timeAway, topicPlan } from './tests-model.js';
+import { REPORT_BTN } from './report.js';
+import { shareScore } from './scorecard.js';
 
 const MAX = 200, SIZES = [25, 50, 100];
 const BLANK = { n: 100, mix: 'Association', diff: 'any', split: null, topics: null, mode: 'mixed', exam: [], source: '', minutes: paceFor(100), each: false, picked: [], without: [] };
@@ -316,7 +318,7 @@ export function makeTests(app) {
     <section class="study taking ${S.hideNums ? 'shut' : ''}">
       ${app.numsPanel(nums, 'Questions in this test', P.check ? '' : '<button class="btn small" id="done">Finish Test</button>')}
       <div class="q">
-        <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button>`}</div>
+        <div class="qhead">${s.recipe.strict ? '<span class="muted small">Exam day</span>' : '<button id="quit">Exit</button>'}${app.countBtn(at)}${clockHTML(s)}${P.check ? '' : `<span class="qacts">${REPORT_BTN}<button class="flag" id="flag" aria-pressed="${!!q.flagged}">${ICON.flag}${q.flagged ? 'Flagged' : 'Flag'}</button></span>`}</div>
         ${P.check ? `<h1 class="check" tabindex="-1">Hand It In?</h1><p class="lead">${[blank ? `${many(blank, 'question')} ${blank === 1 ? 'is' : 'are'} blank` : 'Every question is answered', flagged ? `${flagged} ${flagged === 1 ? 'is' : 'are'} flagged` : ''].filter(Boolean).join(', and ')}.</p>
         <div class="act"><button class="guess" id="back">Keep Working</button>${blank ? '<button class="guess" id="first">Go to the First Blank</button>' : ''}<button class="btn primary" id="hand">Hand In</button></div>` : `
         ${app.keyNote(q)}<h1 class="stem" tabindex="-1">${esc(q.stem)}</h1>
@@ -339,6 +341,7 @@ export function makeTests(app) {
     // Leaving stops the clock. The test waits on the Test page and on Home.
     on('#quit', () => { spend(P); app.saveSession(s); S.practice = null; app.go('#mock-tests'); });
     app.bindNums();
+    on('#report', () => app.report(q.id, q.stem));
     on('#flag', () => { app.editQ(q, { flagged: !q.flagged }); take(); $('#flag').focus({ preventScroll: true }); });
   }
   function handIn(note) {
@@ -379,13 +382,17 @@ export function makeTests(app) {
     const item = q => { const i = got.get(q.id)?.choice ? got.get(q.id) : null; return `<li>${esc(q.stem)}<br>${i && !i.correct ? `<span class="small yours">You chose: ${esc(choiceText(q, i.choice))}</span><br>` : !i ? '<span class="muted small">Left blank</span><br>' : ''}<span class="small key">Answer: ${esc(choiceText(q, q.answer))}</span>${q.answerStatus === 'claude' ? '<span class="muted small"> (unofficial answer)</span>' : ''}${q.explanation ? `<details><summary>Why</summary><p>${esc(q.explanation)}</p></details>` : ''}</li>`; };
     const mins = Math.round((s.used || 0) / 60000), early = !s.marks && s.items.length < s.queue.length && !(s.limit && s.used >= s.limit);
     const isSaved = s.testId && S.meta[s.testId];
+    // The topic that cost the most, to work on next. Topics come sorted weakest first, so a tie takes the weaker one.
+    const named = topics.filter(([n]) => n !== NO_AREA), weak = [...named].sort((a, b) => (b[1][1] - b[1][0]) - (a[1][1] - a[1][0]))[0];
+    const best = named.length && named.at(-1)[1][0] ? named.at(-1)[0] : '';
     main.innerHTML = `
     <section class="band"><div class="wrap narrow">
       <h1>${k} of ${of} Right</h1>
       <p class="lead">${[`${pct}%`, mins ? `${many(mins, 'minute')}${s.limit ? ` of ${s.limit / 60000}` : ''}` : '', blank ? `${blank} left blank` : ''].filter(Boolean).join(', ')}</p>
       ${out ? `<p class="muted">${app.leftOut(out)}</p>` : ''}
       ${at >= 5000 ? `<p class="muted">The clock was stopped for ${at < 60000 ? many(Math.round(at / 1000), 'second') : at < 5400000 ? many(Math.round(at / 60000), 'minute') : at < 172800000 ? many(Math.round(at / 3600000), 'hour') : many(Math.round(at / 86400000), 'day')} while you were away from this test.</p>` : ''}
-      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice What You Missed</button>' : ''}${early ? '<button class="btn" id="more">Keep Going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New Questions</button>${isSaved ? '' : '<button class="btn" id="save">Save Test</button>'}<a class="btn" href="#mock-tests" id="home">Done</a></p>
+      <p class="row">${missed.length ? '<button class="btn primary" id="fix">Practice What You Missed</button>' : ''}${early ? '<button class="btn" id="more">Keep Going</button>' : ''}<button class="btn" id="same">Retake</button><button class="btn" id="other">New Questions</button>${isSaved ? '' : '<button class="btn" id="save">Save Test</button>'}<button class="btn" id="share">Share Score</button><a class="btn" href="#mock-tests" id="home">Done</a></p>
+      ${weak && weak[1][0] < weak[1][1] ? `<div class="panel focus"><h2>Work on This Next</h2><p><b>${esc(weak[0])}</b>: you missed ${weak[1][1] - weak[1][0]} of ${weak[1][1]}.</p><p><button class="btn primary" id="drillweak">Drill ${esc(weak[0])}</button></p></div>` : ''}
       <h2>By Topic</h2>${bars(topics)}
       ${paceHTML(s)}
       ${diffs.length > 1 ? `<h2>By Difficulty</h2>${bars(diffs)}` : ''}
@@ -394,6 +401,8 @@ export function makeTests(app) {
     </div></section>`;
     const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
     on('#fix', () => app.startSession({ mode: 'mixed', n: missed.length, only: new Set(missed.map(q => q.id)), label: 'Missed on a test' }));
+    on('#drillweak', () => app.startSession({ mode: 'adaptive', n: 10, ia: [weak[0]] }));
+    on('#share', () => shareScore({ right: k, of, name: s.label || 'Practice Test', best, site: location.host }, toast));
     on('#same', () => start({ queue: s.queue, r: s.recipe, name: s.label, testId: s.testId }));
     on('#other', () => again(s.recipe, s.label, s.testId, s.queue));
     on('#more', () => { s.endedAt = null; app.saveSession(s); resume(s.id); });
