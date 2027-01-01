@@ -4,7 +4,7 @@ import { tier, achievements, bestStreak, activity } from '../public/js/flair.js'
 
 const now = new Date(2026, 2, 10, 15), on = (ago, n) => ({ items: Array.from({ length: n }, () => ({ choice: 'A', at: new Date(2026, 2, 10 - ago, 12).getTime() })) });
 test('the flame upgrades at each milestone', () => {
-  assert.deepEqual([0, 1, 3, 7, 14, 30, 50, 100, 200, 300].map(d => tier(d).key), ['cold', 'spark', 'kindle', 'fire', 'blaze', 'inferno', 'blue', 'violet', 'jade', 'legend']);
+  assert.deepEqual([0, 1, 3, 7, 14, 30, 50, 100, 200, 300].map(d => tier(d).key), ['cold', 'spark', 'kindle', 'fire', 'pink', 'violet', 'blue', 'emerald', 'ice', 'rainbow']);
   assert.equal(tier(6).key, 'kindle'); assert.equal(tier(12).next.days, 14); assert.equal(tier(400).next, null);
 });
 test('achievements unlock at their number and show how far along', () => {
