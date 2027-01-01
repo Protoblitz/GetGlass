@@ -49,22 +49,24 @@ function homePage() {
   const start = '<a class="btn dark" href="#try">Start Practicing Free</a>';
   const jump = (id, label) => `<button type="button" data-to="${id}">${label}</button>`;
   main.innerHTML = `<div class="land">
-    <div class="lnav"><p class="mark">${logo()}GetGlass</p><div class="links">${jump('steps', 'How It Works')}${jump('features', 'Features')}${jump('faq', 'FAQ')}</div>
+    <div class="lnav"><p class="mark">${logo()}GetGlass</p><div class="links">${jump('steps', 'How It Works')}${jump('roleplay', 'Roleplay')}${jump('faq', 'FAQ')}</div>
       <div class="acct"><a class="btn soft" href="#signin">Log In</a><a class="btn dark" href="#signin">Sign Up</a></div></div>
-    <section class="hero"><div class="words"><h1><u>Higher scores.</u><br>Sharper roleplays.<br>One place.</h1>
-        <p class="sub">Practice for DECA with thousands of exam questions, timed mock tests, roleplays and a study plan built around your competition date.</p>
-        <div class="go"><p class="try">${start}</p>${jump('steps', 'See How It Works')}</div><p class="fine">No account needed to try 20 sample questions.</p></div>
-      <div class="art" role="img" aria-label="An example practice question, with a predicted score and a study streak">
-        <div class="blob"></div>
-        <div class="shot"><p class="tag">Promotion · 8 of 20</p><p>Buy a coffee this weekend, get a free cookie. What kind of promotion is this?</p>
-          <ul><li><i>A</i>Publicity</li><li class="on"><i>B</i>Sales promotion</li><li><i>C</i>Personal selling</li><li><i>D</i>Advertising</li></ul><span class="checkbtn">${check}Check Answer</span></div>
-        <div class="float score"><small>Predicted Score</small><b>82</b><small class="up">+14 points</small></div>
-        <div class="float streak"><b>12</b><small>Day Streak</small></div></div></section>
+    <section class="hero"><h1>See where you stand in <span>20 questions.</span></h1>
+      <p class="sub">Try 20 DECA practice questions and see why each answer is right or wrong.</p>
+      <p class="try"><a class="btn dark" href="#try">Start the 20 Questions</a></p><p class="fine">No sign-up needed.</p>
+      <div class="peek" role="img" aria-label="An example question and the explanation of its answer">
+        <div class="shot"><p class="tag">Promotion</p><p>A bakery gives a free cookie to anyone who buys a coffee this weekend. What kind of promotion is this?</p>
+          <ul><li class="on"><i>A</i>Sales promotion</li><li><i>B</i>Publicity</li><li><i>C</i>Institutional advertising</li><li><i>D</i>Personal selling</li></ul></div>
+        <div class="shot why"><p class="tag">Correct</p><p>A short-term extra that gets people to buy now is sales promotion.</p><p class="tag">Publicity is attention a business earns rather than pays for.</p></div></div></section>
     <section id="steps"><h2>Three steps to your next trophy.</h2><div class="steps">${STEPS.map(([t, d, art], i) => `<article><div class="pic" aria-hidden="true">${art}</div><div class="txt"><span>0${i + 1}</span><h3>${t}</h3><p>${d}</p></div></article>`).join('')}</div></section>
+    <section id="roleplay" class="split"><div><h2>Meet your judge before they meet you.</h2><p class="sub">Plan against the clock, present, then answer the judge’s follow-up questions.</p><a class="btn dark" href="#signin">Sign Up to Try a Roleplay</a></div>
+      <div class="shot chat" role="img" aria-label="An example roleplay with the judge’s follow-up questions"><p class="tag">Example roleplay · Retail</p><p class="them">Our weekend sales are down. What would you do?</p><p class="me">I’d run a two-day offer: a free cookie with any coffee.</p><p class="them">How would you know it worked?</p><p class="me">I’d compare weekend sales with last month’s.</p></div></section>
+    <section id="score" class="split"><div class="shot sheet" role="img" aria-label="An example judge’s scoring form"><p class="tag">Judge’s form · example</p>${[['Explains the promotional mix', 2], ['Describes a sales promotion', 3], ['Recommends a budget', 1], ['Communicates clearly', 2]].map(([n, v]) => `<div><span>${n}</span>${['Novice', 'Developing', 'Proficient', 'Exemplary'].map((r, i) => `<em${i === v ? ' class="on"' : ''}>${r}</em>`).join('')}</div>`).join('')}</div>
+      <div><h2>Score yourself like the judge will.</h2><p class="sub">Finish a roleplay, then mark it line by line and see what to work on.</p></div></section>
     <section id="features"><h2>Everything in one place.</h2><div class="feats">${FEATURES.map(([t, d]) => `<div>${check}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
     <section id="faq"><h2>Questions, answered.</h2><div class="faq">${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
     <section class="last"><h2>Your next trophy starts here.</h2><p>${start}</p></section>
-    <footer>${logo()}<span>GetGlass. Not made or endorsed by DECA. Scores and streaks shown on this page are examples.</span></footer></div>`;
+    <footer>${logo()}<span>GetGlass. Not made or endorsed by DECA. Questions, scores and roleplays shown on this page are examples.</span></footer></div>`;
   main.querySelectorAll('[data-to]').forEach(b => b.onclick = () => main.querySelector('#' + b.dataset.to).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }));
 }
 
