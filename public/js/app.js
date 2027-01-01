@@ -23,7 +23,7 @@ import { makeProfile, applyLook } from './profile.js';
 import { makeHistory } from './history.js';
 import { makeBoard } from './board.js';
 import { flame, tier, burst } from './flair.js';
-import { measure } from './awards.js';
+import { measure, award, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
@@ -354,15 +354,28 @@ function editQ(q, change) {
 // The open page holds on to its question, so new contents go into the same object.
 function become(q, doc) { applyTopicHints([doc], TOPICS); for (const k of Object.keys(q)) if (!(k in doc)) delete q[k]; Object.assign(q, doc); }
 let sessionChain = Promise.resolve();
-const saveSession = s => { s.updatedAt = Date.now(); const copy = JSON.parse(JSON.stringify(s)); sessionChain = sessionChain.then(() => S.store.put('sessions', copy)).catch(e => toast('Progress not saved: ' + (e.message || e.code), true)); return sessionChain; };
+const saveSession = s => { s.updatedAt = Date.now(); cheerSoon(); const copy = JSON.parse(JSON.stringify(s)); sessionChain = sessionChain.then(() => S.store.put('sessions', copy)).catch(e => toast('Progress not saved: ' + (e.message || e.code), true)); return sessionChain; };
 const saveMeta = m => S.store.put('meta', m).catch(e => toast('Not saved: ' + (e.message || e.code), true));
 
 // Saves only some fields of a meta item, so another tab or device can change the others at the same time.
 const editMeta = (id, fields) => S.store.patch('meta', id, fields).then(doc => doc || S.store.put('meta', { ...S.meta[id], id })).catch(e => toast('Not saved: ' + (e.message || e.code), true));
 
-function toast(msg, bad) {
+// Says so the moment an achievement is earned, wherever that happens.
+let cheering = 0;
+const cheerSoon = () => { clearTimeout(cheering); cheering = setTimeout(cheer, 300); };
+function cheer() {
+  if (!S.loaded || leaving) return;
+  const had = S.meta.settings.earned || {}, got = award(awardStats().stats, had);
+  const fresh = [...TIERED, ...ONCE, ...SECRET].filter(([id]) => got[id] && (!had[id] || got[id].tier > had[id].tier))
+    .map(([id, name]) => got[id].tier ? `${name} ${'I'.repeat(got[id].tier)}` : name);
+  if (!fresh.length) return;
+  S.meta.settings.earned = got; editMeta('settings', { earned: got });
+  toast(fresh.length > 2 ? `${fresh.length} achievements unlocked. See them on your profile.` : `Achievement unlocked: ${fresh.join(' and ')}`, false, 5000);
+}
+
+function toast(msg, bad, ms) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', bad ? 6000 : 2800);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', ms || (bad ? 6000 : 2800));
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +400,7 @@ function route() {
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
   setGoal(S.meta.settings); rerate();
+  cheer(); // before the page draws, so opening Profile doesn't record one silently
   fn(); CHAPTER.send();
   main.focus({ preventScroll: true });
 }
