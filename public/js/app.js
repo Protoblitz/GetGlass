@@ -23,7 +23,7 @@ import { makeProfile, applyLook } from './profile.js';
 import { makeHistory } from './history.js';
 import { makeBoard } from './board.js';
 import { flame, tier, burst } from './flair.js';
-import { measure } from './awards.js';
+import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
@@ -354,11 +354,33 @@ function editQ(q, change) {
 // The open page holds on to its question, so new contents go into the same object.
 function become(q, doc) { applyTopicHints([doc], TOPICS); for (const k of Object.keys(q)) if (!(k in doc)) delete q[k]; Object.assign(q, doc); }
 let sessionChain = Promise.resolve();
-const saveSession = s => { s.updatedAt = Date.now(); const copy = JSON.parse(JSON.stringify(s)); sessionChain = sessionChain.then(() => S.store.put('sessions', copy)).catch(e => toast('Progress not saved: ' + (e.message || e.code), true)); return sessionChain; };
+const saveSession = s => { s.updatedAt = Date.now(); cheerSoon(); const copy = JSON.parse(JSON.stringify(s)); sessionChain = sessionChain.then(() => S.store.put('sessions', copy)).catch(e => toast('Progress not saved: ' + (e.message || e.code), true)); return sessionChain; };
 const saveMeta = m => S.store.put('meta', m).catch(e => toast('Not saved: ' + (e.message || e.code), true));
 
 // Saves only some fields of a meta item, so another tab or device can change the others at the same time.
 const editMeta = (id, fields) => S.store.patch('meta', id, fields).then(doc => doc || S.store.put('meta', { ...S.meta[id], id })).catch(e => toast('Not saved: ' + (e.message || e.code), true));
+
+// Says so the moment an achievement is earned, wherever that happens.
+let cheering = 0;
+const cheerSoon = () => { clearTimeout(cheering); cheering = setTimeout(cheer, 300); };
+function cheer() {
+  if (!S.loaded || leaving) return;
+  const had = S.meta.settings.earned || {}, got = award(awardStats().stats, had);
+  const fresh = [...TIERED, ...ONCE, ...SECRET].filter(([id]) => got[id] && (!had[id] || got[id].tier > had[id].tier));
+  if (!fresh.length) return;
+  S.meta.settings.earned = got; editMeta('settings', { earned: got });
+  unlocked(fresh, got);
+}
+// One card for whatever was just earned: its badge, name and what it took. Several at once share it.
+function unlocked(fresh, got) {
+  const [id, name, glyph, light, dark, ...rest] = fresh[0], tier = got[id].tier, many = fresh.length > 1;
+  const what = tier ? `${rest[1][tier - 1]}${rest[2].startsWith('%') ? '' : ' '}${rest[2]}` : rest[0];
+  const frame = tier || (SECRET.some(x => x[0] === id) ? 'secret' : 'once'), title = tier ? `${name} ${'I'.repeat(tier)}` : name;
+  const box = $('#unlock');
+  box.innerHTML = `${badge(glyph, light, dark, frame)}<div><small>${many ? `${fresh.length} achievements unlocked` : 'Achievement unlocked'}</small><b>${title}</b><span>${many ? 'See them all on your profile.' : what}</span></div>`;
+  box.classList.add('show');
+  clearTimeout(unlocked.t); unlocked.t = setTimeout(() => box.classList.remove('show'), 5000);
+}
 
 function toast(msg, bad) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
@@ -387,6 +409,7 @@ function route() {
   document.body.classList.remove('studying');
   const P = name === 'practice' && S.practice;
   setGoal(S.meta.settings); rerate();
+  cheer(); // before the page draws, so opening Profile doesn't record one silently
   fn(); CHAPTER.send();
   main.focus({ preventScroll: true });
 }
@@ -609,6 +632,7 @@ $('#theme').onclick = () => setTheme(isDark() ? 'light' : 'dark');
 function setSlim(on) { document.body.classList.toggle('slim', on); const b = $('#slim'); b.title = on ? 'Expand sidebar' : 'Collapse sidebar'; b.setAttribute('aria-label', b.title); }
 $('#slim').onclick = () => { const on = !document.body.classList.contains('slim'); setSlim(on); localStorage.setItem('study-slim', on ? '1' : ''); };
 setSlim(localStorage.getItem('study-slim') === '1'); nameTheme();
+document.querySelectorAll('#sections a').forEach(x => x.title = x.textContent.trim()); // the narrow bar shows only icons
 
 function bindStart() {
   document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => startSession({ mode: b.dataset.start, ia: b.dataset.ia || null, n: +b.dataset.n || 20 }));

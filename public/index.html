@@ -62,7 +62,7 @@ nav a[aria-current=page]{color:var(--ink);font-weight:600}
   .side{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 0;padding-top:8px;border-top:1px solid var(--line)}.side :is(button,a){display:grid;place-items:center;width:var(--tap);padding:0;background:none;border:0;color:var(--mute);cursor:pointer}
   .side .pill{white-space:normal;flex:0 0 100%;box-sizing:border-box;padding:8px 12px;margin-bottom:4px}
 }
-@media(min-width:1000px){.in:is(.slim,.studying) header{width:var(--rail);padding-inline:6px}.in:is(.slim,.studying) .brand{padding:0 0 18px;font-size:0;gap:0;justify-content:center;margin:0}.in:is(.slim,.studying) .brand .logo{width:28px;height:28px}.in:is(.slim,.studying) nav a{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:4px 0;font-size:13px;text-align:center;position:relative}.in:is(.slim,.studying) .side{flex-direction:column;flex-wrap:nowrap}.in:is(.slim,.studying) .side .pill{flex:none;flex-direction:column;gap:4px;width:100%;box-sizing:border-box;padding:8px 4px;font-size:13px;line-height:1.3;text-align:center}.in:is(.slim,.studying) .side #update{flex:none;width:100%;font-size:14px;padding:6px 4px}.in:is(.slim,.studying) #slim svg{transform:scaleX(-1)}.studying #slim{display:none}}
+@media(min-width:1000px){.in.slim header{width:var(--rail);padding-inline:6px}.in.slim .brand{padding:0 0 18px;font-size:0;gap:0;justify-content:center;margin:0}.in.slim .brand .logo{width:28px;height:28px}.in.slim nav a{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:4px 0;font-size:13px;text-align:center;position:relative}.in.slim .side{flex-direction:column;flex-wrap:nowrap}.in.slim .side .pill{flex:none;flex-direction:column;gap:4px;width:100%;box-sizing:border-box;padding:8px 4px;font-size:13px;line-height:1.3;text-align:center}.in.slim .side #update{flex:none;width:100%;font-size:14px;padding:6px 4px}.in.slim #slim svg{transform:scaleX(-1)}}
 @media(min-width:700px) and (max-width:999px){.in header{width:var(--rail);padding-inline:6px}.in .brand{padding:0 0 18px;font-size:0;gap:0;justify-content:center;margin:0}.in .brand .logo{width:28px;height:28px}.in nav a{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:4px 0;font-size:13px;text-align:center;position:relative}.in .side{flex-direction:column;flex-wrap:nowrap}.in .side .pill{flex:none;flex-direction:column;gap:4px;width:100%;box-sizing:border-box;padding:8px 4px;font-size:13px;line-height:1.3;text-align:center}.in .side #update{flex:none;width:100%;font-size:14px;padding:6px 4px}.in #slim svg{transform:scaleX(-1)}#slim{display:none!important}}
 @media(min-width:700px) and (max-height:520px){.in .side{padding-top:4px}.in .side button:not(#update){display:none}.in nav a{min-height:calc(var(--tap) + 6px)!important}.in .brand{padding-bottom:8px!important}.in header{padding-top:10px!important}}
 .pill{font-size:14px;padding:1px 8px;border-radius:var(--r-s);background:var(--hov);white-space:nowrap}
@@ -368,8 +368,8 @@ select{appearance:none;padding-right:34px;text-overflow:ellipsis;background:var(
 ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line);padding:12px 0;margin:0}
 @media(max-width:820px){.qhd{display:none}.qsum{grid-template-columns:minmax(0,1fr);gap:4px}.settings .panel{display:block}.settings .panel>h2{margin-bottom:8px}}
 @media(min-width:700px){.mbar{display:none}}
-@media(min-width:700px) and (max-width:999px){.grp{display:none}.in nav a{font-size:12px!important;min-height:48px!important}}
-@media(min-width:1000px){.in:is(.slim,.studying) .grp{display:none}.in:is(.slim,.studying) nav a{font-size:12px;min-height:48px}}
+@media(min-width:700px) and (max-width:999px){.grp{display:none}.in nav a{font-size:0!important;min-height:44px!important}.in nav svg.i{width:22px;height:22px}}
+@media(min-width:1000px){.in.slim .grp{display:none}.in.slim nav a{font-size:0;min-height:44px}.in.slim nav svg.i{width:22px;height:22px}}
 /* Phones: the sections live in a drawer */
 @media(max-width:699px){
   #crumbs{padding:12px var(--pad) 0}
@@ -385,7 +385,7 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 }
 /* The foot of the side bar: large icon buttons, in a row, stacked when the bar is narrow */
 @media(min-width:700px){.side{gap:6px;padding-top:10px}.side :is(#gear,#theme,#slim){display:flex;align-items:center;justify-content:center;flex:1;width:auto;min-height:44px;padding:0;text-decoration:none}.side svg.i{width:22px;height:22px}.side :is(.pill,#update){flex:0 0 100%}}
-@media(min-width:1000px){.in:is(.slim,.studying) .side{flex-direction:column;flex-wrap:nowrap;gap:6px}.in:is(.slim,.studying) .side :is(#gear,#theme,#slim){flex:none;width:100%}}
+@media(min-width:1000px){.in.slim .side{flex-direction:column;flex-wrap:nowrap;gap:6px}.in.slim .side :is(#gear,#theme,#slim){flex:none;width:100%}}
 @media(min-width:700px) and (max-width:999px){.in .side{flex-direction:column;flex-wrap:nowrap;gap:6px}.in .side :is(#gear,#theme,#slim){flex:none;width:100%}}
 @media(min-width:700px) and (max-height:520px){.in .side :is(#theme,#slim){display:none}}
 /* Accent colors to pick from. Each keeps its contrast with the text on it in both themes. */
@@ -445,8 +445,8 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .event{margin-left:6px;background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--ink)}
 .badges{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}.badges li{display:flex;flex-direction:column;align-items:center;gap:3px;padding:14px 8px;text-align:center;border:1px solid var(--line);border-radius:var(--r-l);background:var(--field)}.badges .got{border-color:var(--acc)}.badges b{font-size:13px}.badges small{color:var(--mute);font-size:12px;line-height:1.35}.badges .bar{width:80%;margin-top:4px}
 .aw{width:72px;height:73px}.aw.locked{filter:grayscale(1);opacity:.35}
-.pfp{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;flex:none;display:grid}.pfp>.cam{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:rgb(0 0 0/.55);opacity:0;transition:opacity var(--t)}.pfp svg{width:34%;height:34%;fill:none;stroke:#fff;stroke-width:1.8;stroke-linejoin:round}.pfp:hover>.cam,.pfp:focus-visible>.cam{opacity:1}
-@media(hover:none){.pfp>.cam{inset:auto -2px -2px auto;width:28px;height:28px;opacity:1}.pfp svg{width:60%;height:60%}}
+.pfp{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;flex:none;display:grid}.pfp>.cam{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:rgb(0 0 0/.55);opacity:0;transition:opacity var(--t)}.pfp>.cam svg{width:34%;height:34%;fill:none;stroke:#fff;stroke-width:1.8;stroke-linejoin:round}.pfp:hover>.cam,.pfp:focus-visible>.cam{opacity:1}
+@media(hover:none){.pfp>.cam{inset:auto -2px -2px auto;width:28px;height:28px;opacity:1}.pfp>.cam svg{width:60%;height:60%}}
 .savebar.on{position:sticky;bottom:12px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;margin-top:18px;background:var(--field);border:1px solid var(--acc);border-radius:var(--r-l);box-shadow:0 8px 24px rgb(0 0 0/.25)}.savebar.on span{flex:1 1 200px}
 .badges li,.w,.people a{transition:transform var(--t),box-shadow var(--t),background-color var(--t)}.badges .got:hover{transform:translateY(-3px)}.board:not(.editing) .w:not(.w-today):hover{box-shadow:0 6px 20px rgb(0 0 0/.18)}
 .graph{border:1px solid var(--line);border-radius:var(--r-l);padding:14px}.gscroll{overflow-x:auto}.gbody{display:grid;grid-template-columns:auto max-content;gap:4px 8px;width:max-content;margin:0 auto;font-size:11px;color:var(--mute)}
@@ -472,6 +472,10 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 .signin .guestbtn{display:flex;width:100%;justify-content:center;background:var(--ink);border-color:var(--ink);color:var(--field);box-sizing:border-box}.signin .remember{margin-top:24px}.signin .back{position:absolute;top:16px;left:16px;display:inline-flex;align-items:center;min-height:var(--tap);color:var(--mute);text-decoration:none}
 .gate aside{margin:16px;border-radius:28px;overflow:hidden;background:#0b1026;min-height:0}.gate aside svg{width:100%;height:100%;display:block}
 @media(max-width:840px){.gate{grid-template-columns:minmax(0,1fr)}.gate aside{display:none}}
+/* An achievement just earned: top right, glowing in the accent color. It never takes a click from what's under it. */
+#unlock{position:fixed;z-index:30;top:calc(16px + env(safe-area-inset-top,0px));right:16px;display:flex;align-items:center;gap:14px;box-sizing:border-box;width:320px;max-width:calc(100vw - 32px);padding:14px 18px;border-radius:16px;background:light-dark(#FFFFFF,#101014);color:var(--ink);border:1px solid var(--acc);box-shadow:0 0 28px color-mix(in srgb,var(--acc) 45%,transparent);pointer-events:none;visibility:hidden;opacity:0;transform:translateY(-12px);transition:opacity .2s,transform .2s,visibility .2s}
+#unlock.show{visibility:visible;opacity:1;transform:none}#unlock .aw{width:56px;height:56px;flex:none}#unlock small{display:block;color:var(--acc);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}#unlock b{display:block;font-size:17px}#unlock span{color:var(--mute);font-size:13px}
+@media(prefers-reduced-motion:reduce){#unlock{transition:none}}
 </style>
 <script src="/js/tables.js"></script>
 </head>
@@ -514,6 +518,7 @@ ul.missed{list-style:none;padding:0}ul.missed li{border-top:1px solid var(--line
 <main id="main" tabindex="-1"><section class="band"><p class="muted">Loading your study data…</p><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div></section></main>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="unlock" role="status" aria-live="polite"></div>
 <script src="/js/offline.js"></script>
 <script type="module" src="./js/app.js"></script>
 </body>
