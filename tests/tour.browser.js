@@ -1,4 +1,4 @@
-// The first-visit tour: shown once to someone new, five stops, skippable, and it leads a guest into the first questions.
+// Onboarding: a setup card, a tour of the site, then the first question and its answer explained. Once each.
 // Needs the dev-google server: BASE=http://localhost:3457/ OUT=folder node tests/tour.browser.js
 import { localSite } from './local-site.js';
 import { createRequire } from 'node:module';
@@ -11,33 +11,74 @@ const person = async (width, height, colorScheme = 'light') => {
   await p.goto(U + '#try'); await p.waitForSelector('#tour .tcard');
   return p;
 };
-// The card is wholly on screen, and so is what it points at.
-const fits = p => p.evaluate(() => ['.tcard', '.thole', '.next', '.tskip'].every(s => { const r = document.querySelector('#tour ' + s).getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.left >= -8 && r.top >= -8 && r.right <= innerWidth + 8 && r.bottom <= innerHeight + 8; }) && (() => { const c = document.querySelector('#tour .tcard'); return c.scrollWidth <= c.clientWidth + 12; })());
-
-for (const [w, h, scheme] of [[1280, 800, 'light'], [1280, 800, 'dark'], [800, 700, 'light'], [390, 700, 'light'], [320, 568, 'dark']]) {
-  const p = await person(w, h, scheme), at = `${w}x${h} ${scheme}`;
-  for (let i = 1; i <= 5; i++) {
-    assert.match(await p.innerText('#tour .tcard'), new RegExp(`Step ${i} of 5`), at);
-    assert.ok(await fits(p), `${at}: step ${i} off screen`);
-    if (OUT) await p.screenshot({ path: `${OUT}/tour-${w}-${scheme}-${i}.png` });
-    if (i < 5) await p.click('#tour .next');
+// The card is wholly on screen and nothing spills out of it.
+const fits = p => p.evaluate(() => ['.tcard', '.next', '.tskip'].every(s => { const r = document.querySelector('#tour ' + s).getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.left >= -8 && r.top >= -8 && r.right <= innerWidth + 8 && r.bottom <= innerHeight + 8; }) && (() => { const c = document.querySelector('#tour .tcard'); return c.scrollWidth <= c.clientWidth + 1; })());
+// Goes through whatever tour is open and returns its titles.
+const walk = async (p, at, name) => {
+  const titles = [];
+  while (await p.$('#tour')) {
+    titles.push(await p.innerText('#tour h2'));
+    assert.ok(await fits(p), `${at}: ${titles.at(-1)} off screen`);
+    if (OUT) await p.screenshot({ path: `${OUT}/${name}-${at}-${titles.length}.png` });
+    const end = ['Start Practicing', 'Got It', 'Done'].includes(await p.innerText('#tour .next'));
+    await p.click('#tour .next');
+    if (end) break; // another tour may open straight after
+    assert.ok(titles.length < 20, 'the tour ends');
   }
-  assert.equal(await p.innerText('#tour .next'), 'Start Practicing', at);
-  await p.click('#tour .next');
-  await p.waitForSelector('.choice');
-  assert.equal(await p.$('#tour'), null, at);
-  await p.reload(); await p.waitForSelector('.choice');
+  return titles;
+};
+
+for (const [w, h, scheme] of [[1280, 800, 'light'], [1280, 800, 'dark'], [390, 700, 'light'], [320, 568, 'dark']]) {
+  const p = await person(w, h, scheme), at = `${w}-${scheme}`;
+  assert.equal(await p.innerText('#tour h2'), 'Welcome to GetGlass', at);
+  assert.equal(await p.$('#tuser'), null, `${at}: guests have no username`);
+  await p.fill('#tname', 'Sam'); await p.selectOption('#tevent', 'Professional Selling');
+  const site = await walk(p, at, 'tour');
+  assert.equal(site.length, 12, at);
+  await p.waitForSelector('#tour'); // the first question explains itself
+  const asking = await walk(p, at, 'question');
+  assert.ok(asking.includes('Pick an answer') && asking.includes('Then say how sure you are') && asking.includes('Leave any time'), `${at}: ${asking}`);
+  await p.click('.choice'); await p.click('[data-sure="sure"]'); await p.waitForSelector('#tour');
+  assert.deepEqual(await walk(p, at, 'answer'), ['Learn the why', 'Keep going'], at);
+  await p.click('#next'); await p.waitForTimeout(300);
   assert.equal(await p.$('#tour'), null, `${at}: shown twice`);
+  await p.goto(U + '#profile'); await p.reload(); await p.waitForSelector('#pevent');
+  assert.equal(await p.inputValue('#pevent'), 'Professional Selling', at);
+  assert.match(await p.innerText('main'), /Sam/, at);
+  await p.click('#replay'); await p.waitForSelector('#tour');
+  assert.equal(await p.inputValue('#tname'), 'Sam', `${at}: replay keeps what you typed`);
   await p.context().close();
 }
-console.log('ok  five stops fit on screen and lead to the first questions, once');
+console.log('ok  setup, site tour and first question fit on screen, once, and can be replayed');
 
 for (const how of ['button', 'Escape']) {
   const p = await person(1280, 800);
   if (how === 'button') await p.click('#tour .tskip'); else await p.keyboard.press('Escape');
   await p.waitForSelector('.choice');
-  assert.equal(await p.$('#tour'), null, how);
+  await p.waitForTimeout(300);
+  if (await p.$('#tour')) await p.keyboard.press('Escape'); // the question walkthrough can be skipped the same way
+  await p.waitForSelector('#tour', { state: 'detached' });
   await p.context().close();
 }
 console.log('ok  Skip and Escape leave it');
+
+// A new account also picks a username, and a taken one keeps the card open.
+for (const [who, user, taken] of [['first', 'onboard_one', false], ['second', 'onboard_one', true]]) {
+  const c = await b.newContext({ viewport: { width: 1280, height: 800 } }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack));
+  await p.goto(U);
+  assert.equal(await p.evaluate(async email => {
+    const { nonce } = await (await fetch('/api/signin')).json(), credential = await (await fetch(`/fake-google?email=${email}&nonce=${nonce}`)).text();
+    const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, remember: true }) });
+    if (res.ok) { const { me, session, remember } = await res.clone().json(); (await import('/js/device.js')).startDevice({ ...me, session, remember }); }
+    return res.status;
+  }, `tour-${who}-${Date.now()}@example.com`), 200);
+  await p.goto(U + '#home'); await p.reload();
+  await p.waitForSelector('#tuser');
+  const name = user + '_' + (process.env.RUN ||= String(Date.now() % 100000));
+  await p.fill('#tuser', name); await p.click('#tour .next');
+  if (taken) { await p.waitForSelector('#tour [role=alert]'); assert.equal(await p.innerText('#tour h2'), 'Welcome to GetGlass'); }
+  else await p.waitForFunction(() => document.querySelector('#tour h2').textContent !== 'Welcome to GetGlass');
+  await c.close();
+}
+console.log('ok  a new account picks a username, and a taken one is refused');
 await b.close(); assert.deepEqual(errors, []); console.log('All good');

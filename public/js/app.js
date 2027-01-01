@@ -27,7 +27,8 @@ import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
-import { startTour } from './tour.js';
+import { startTour, HOME_STOPS, QUESTION_STOPS, ANSWER_STOPS } from './tour.js';
+import { EVENTS } from './events.js';
 import { openReport, REPORT_BTN, FEEDBACK, bindFeedback } from './report.js';
 import { makeDaily, dailyStreak, answeredToday } from './daily.js';
 import { makeSkills } from './skills.js';
@@ -244,11 +245,43 @@ async function boot() {
   const tour = !sessions().length && !S.meta.settings.toured && ['', '#home'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
   if (guest && !sessions().length && !tour) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
   route();
-  if (tour) startTour({ last: guest ? 'Start Practicing' : 'Done', onEnd: () => {
-    S.meta.settings.toured = true; editMeta('settings', { toured: true });
-    if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true });
-  } });
+  if (tour) beginTour(() => { if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true }); });
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
+}
+
+// ---- Onboarding: who you are, then the site, then your first question ----
+const tourOff = () => localStorage.getItem('study-tour') === 'off';
+const keepSettings = fields => { Object.assign(S.meta.settings, fields); editMeta('settings', fields); };
+// Name and event for everyone; a username only for an account, because the server keeps those unique.
+function setupCard() {
+  const set = S.meta.settings, guest = S.me.guest, opt = e => `<option ${e === set.event ? 'selected' : ''}>${esc(e)}</option>`;
+  return {
+    title: 'Welcome to GetGlass', text: guest ? 'First, who are you? Sign in later to pick a username.' : 'First, who are you? You can change these later.',
+    html: `<label class="lbl">Your Name <input type="text" id="tname" maxlength="40" autocomplete="name" value="${esc(set.nick || '')}"></label>
+      ${guest ? '' : '<label class="lbl">Username <input type="text" id="tuser" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="3 to 20 letters, numbers, . or _"></label>'}
+      <label class="lbl">DECA Event <select id="tevent"><option value="">Not Sure Yet</option>${EVENTS.map(([group, list]) => `<optgroup label="${group}">${list.map(opt).join('')}</optgroup>`).join('')}</select></label>`,
+    async save(form) {
+      const user = form.querySelector('#tuser')?.value.trim();
+      if (user) try { await api('POST', '/me/username', { username: user }); } catch (e) { if (e.status) return e.message; }
+      const nick = form.querySelector('#tname').value.replace(/\s+/g, ' ').trim(), event = form.querySelector('#tevent').value;
+      keepSettings({ ...(nick && { nick }), ...(event && { event }) });
+    },
+  };
+}
+function beginTour(then) {
+  startTour({ stops: HOME_STOPS, setup: setupCard(), last: S.me.guest ? 'Start Practicing' : 'Done', onEnd: () => { keepSettings({ toured: true, coach: 1 }); then(); } });
+  // A username they already have shows up once the server answers.
+  if (!S.me.guest) api('GET', '/me/username').then(r => { const el = $('#tuser'); if (el && !el.value) el.value = r.username; }).catch(() => {});
+}
+// coach: 1 = explain the question screen, 2 = explain the answer, 0 = done. Only people who just had the tour get it.
+function coach() {
+  const step = S.meta.settings.coach;
+  if (!step || tourOff()) return;
+  setTimeout(() => {
+    const P = S.practice;
+    if (!P || $('#tour') || !$('.choices') || (step === 2) !== !!P.revealed) return;
+    startTour({ stops: step === 1 ? QUESTION_STOPS : ANSWER_STOPS, menu: false, last: 'Got It', onEnd: () => keepSettings({ coach: step === 1 ? 2 : 0 }) });
+  }, 0);
 }
 
 // Changes made on another device while this page is open.
@@ -814,6 +847,7 @@ function viewPractice() {
   bindNums();
   $('#flag').onclick = () => { keepNote(q); editQ(q, { flagged: !q.flagged }); viewPractice(); $('#flag').focus({ preventScroll: true }); };
   if ($('#report')) $('#report').onclick = () => openReport({ api, toast, qid: q.id, stem: q.stem });
+  coach();
   document.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { keepNote(q); const item = s.items[s.items.length - 1]; item.why = b.dataset.why; saveSession(s); viewPractice(); $(`[data-why="${item.why}"]`).focus({ preventScroll: true }); });
 }
 
@@ -1408,6 +1442,7 @@ function viewData() {
     </div>
     ${S.me.admin ? `<div class="panel" id="sec-owner"><h2>Owner</h2><p class="muted small">Only the site's owners see this.</p><p class="row"><a class="btn" href="#chapter">Your Chapter</a><a class="btn" href="#tutoring">Tutoring</a><a class="btn" href="#reports">Reports and Feedback</a><a class="btn" href="#members">See Who Has Signed In</a></p></div>` : ''}
     ${FEEDBACK}
+    <div class="panel"><h2>Tour</h2><p class="muted">See how everything works again.</p><p class="row"><button class="btn" id="replay">Replay the Tour</button></p></div>
     <div class="panel">
       <h2>Use It Without Internet</h2>
       <p id="offline-state" role="status">Checking this device…</p>
@@ -1438,6 +1473,7 @@ function viewData() {
   });
   bindKeys();
   bindFeedback({ api, toast });
+  $('#replay').onclick = () => { location.hash = '#home'; setTimeout(() => beginTour(() => main.focus({ preventScroll: true })), 50); };
   if ($('#signout')) $('#signout').onclick = signOut;
   if ($('#wipe')) $('#wipe').onclick = e => { if (confirmInline(e.target, 'Click again. This can\'t be undone')) forgetHere(); };
   PROFILE.bind(focus => { const y = scrollY; viewData(); scrollTo(0, y); $(focus)?.focus({ preventScroll: true }); });
