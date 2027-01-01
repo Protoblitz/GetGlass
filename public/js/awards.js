@@ -92,7 +92,7 @@ const ICONS = {
   'zap': '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
 };
 // Around 40,40, whichever frame it goes in.
-const picture = name => name === 'logo' ? `<path d="${LOGO}" fill="#fff" stroke="#fff" stroke-width="1.600" stroke-linejoin="round" transform="translate(19.200 19.700) scale(1.300)"/>`
+const picture = name => name === 'logo' ? `<path d="${LOGO}" fill="#fff" stroke="#fff" stroke-width="1.600" stroke-linejoin="round" transform="translate(21.600 22) scale(1.150)"/>`
   : `<g transform="translate(21.400 21.400) scale(1.550)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</g>`;
 const HEX = 'M40 5 70 22.500V57.500L40 75 10 57.500V22.500Z';
 // Each secret has a shape of its own, by its picture: a phoenix burst, a drop, a poured seal, a night window, a paint splash.
