@@ -19,29 +19,53 @@ const loadGoogle = () => google ||= new Promise((res, rej) => {
 // Before signing in there are two pages: the homepage, and #signin behind its button. #try opens the samples as a guest.
 const logo = () => $('.brand .logo').outerHTML;
 
-// What DECA is, what the site does, and one question to answer right there. No account is asked for first.
-const DEMO = { q: 'A bakery gives a free cookie to anyone who buys a coffee this weekend. What kind of promotion is this?', right: 1, choices: ['Publicity', 'Sales promotion', 'Personal selling', 'Institutional advertising'], why: 'A short-term extra that gets people to buy now is sales promotion. Publicity is unpaid news coverage, and personal selling is a conversation between a seller and a customer.' };
+// The homepage: what the site is for, what it looks like, and how to start. The pictures of it are drawn here with example numbers.
+const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>';
+const meter = (name, pct) => `<li><span>${name}</span><b>${pct}%</b><i><i style="width:${pct}%"></i></i></li>`;
+const task = (name, tag, time) => `<li><span class="box"></span><span><b>${name}</b><small><em>${tag}</em>${time}</small></span><span class="pillbtn">Start</span></li>`;
+const STEPS = [
+  ['Take a Mock Test', 'See a predicted score and the topics costing you the most points.',
+    `<div class="mock"><small>Predicted Score</small><p class="num">82<span>/100</span></p><small>Focus Next</small><ul class="meters">${meter('Selling', 58)}${meter('Promotion', 72)}${meter('Pricing', 81)}</ul></div>`],
+  ['Get Your Plan', 'Add your competition date and pick how much to cover. Each day gets its share.',
+    `<div class="mock"><ul class="tasks">${task('New Questions', 'Exam', '15 min')}${task('Reviews Due', 'Exam', '10 min')}${task('One Roleplay', 'Judge', '20 min')}</ul></div>`],
+  ['Compete Ready', 'Drill weak topics, rehearse roleplays and learn the performance indicators.',
+    '<div class="mock bare"><div class="mock"><b>Roleplay</b><p>Plan, present and score yourself like a judge.</p><span class="pillbtn">Continue</span></div><div class="mock"><b>Flashcards</b><p>Every performance indicator, most tested first.</p><span class="pillbtn">Continue</span></div></div>'],
+];
 const FEATURES = [
-  ['Exam Practice', '3,202 Marketing cluster questions. Check an answer and see right away if it is right.'],
-  ['Mock Tests', 'Timed 100-question tests, with your results broken down by topic.'],
-  ['Roleplay', 'Plan, present and score yourself the way a judge would.'],
-  ['Your Plan', 'Enter your competition date and get a daily amount to study until then.'],
+  ['3,202 Exam Questions', 'Marketing cluster practice that brings back what you miss.'],
+  ['Timed Mock Tests', '100 questions under the clock, broken down by topic.'],
+  ['Roleplay Practice', 'Prep, present and score against a judge’s form.'],
+  ['Progress and Streaks', 'A glass that fills as you learn, plus badges to earn.'],
+  ['Chapters and Friends', 'Challenge a friend, or study as a chapter.'],
+  ['Works Offline', 'Add it to your phone and study without internet.'],
+];
+const FAQ = [
+  ['Is GetGlass free?', 'Yes. Sign up with a Google account.'],
+  ['Do I need an account?', 'Not to try it: 20 sample questions work without one. An account unlocks the rest and saves your progress.'],
+  ['What is DECA?', 'A student organization for marketing, finance, hospitality and management. Competitors usually take a multiple-choice exam and act out roleplays for a judge, moving from districts to state to the International Career Development Conference.'],
+  ['Is this made by DECA?', 'No. GetGlass is not made or endorsed by DECA.'],
 ];
 function homePage() {
+  const start = '<a class="btn dark" href="#try">Start Practicing Free</a>';
+  const jump = (id, label) => `<button type="button" data-to="${id}">${label}</button>`;
   main.innerHTML = `<div class="land">
-    <div class="top"><p class="mark">${logo()}GetGlass</p><a class="btn" href="#signin">Sign In</a></div>
-    <section class="hero"><h1>Your Next Trophy Starts Here</h1><p class="sub">Study for DECA competition: practice the cluster exam, rehearse roleplays and learn the performance indicators.</p>
-      <div class="go"><p class="try"><a class="btn primary" href="#try">Start Practicing</a></p></div><p class="fine">No account needed to try 20 sample questions.</p></section>
-    <section class="demo" aria-label="Try a question"><p class="muted small">Try One · Promotion</p><h2>${DEMO.q}</h2>
-      <div class="picks">${DEMO.choices.map((c, i) => `<button type="button" class="btn" data-demo="${i}"><b>${'ABCD'[i]}</b>${c}</button>`).join('')}</div><p class="why" role="status"></p></section>
-    <section><h2>What You Can Do</h2><div class="feats">${FEATURES.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div><p class="muted small">Sign in with Google, free, to use all of it and keep your progress.</p></section>
-    <section><h2>New to DECA?</h2><p>DECA is a student organization for marketing, finance, hospitality and management. At competition you usually take a multiple-choice exam and act out business roleplays in front of a judge. Do well at districts and you move on to state, then to the International Career Development Conference (ICDC).</p></section>
-    <footer class="fine">Not made or endorsed by DECA.</footer></div>`;
-  main.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => {
-    const right = +b.dataset.demo === DEMO.right;
-    main.querySelectorAll('[data-demo]').forEach((x, i) => { x.disabled = true; x.classList.toggle('right', i === DEMO.right); x.classList.toggle('wrong', x === b && !right); });
-    main.querySelector('.demo .why').innerHTML = `<b>${right ? 'Correct.' : 'Not quite.'}</b> ${DEMO.why} <a href="#try">Try 20 more</a>`;
-  });
+    <div class="lnav"><p class="mark">${logo()}GetGlass</p><div class="links">${jump('steps', 'How It Works')}${jump('features', 'Features')}${jump('faq', 'FAQ')}</div>
+      <div class="acct"><a class="btn soft" href="#signin">Log In</a><a class="btn dark" href="#signin">Sign Up</a></div></div>
+    <section class="hero"><div class="words"><h1><u>Higher scores.</u><br>Sharper roleplays.<br>One place.</h1>
+        <p class="sub">Practice for DECA with thousands of exam questions, timed mock tests, roleplays and a study plan built around your competition date.</p>
+        <div class="go"><p class="try">${start}</p>${jump('steps', 'See How It Works')}</div><p class="fine">No account needed to try 20 sample questions.</p></div>
+      <div class="art" role="img" aria-label="An example practice question, with a predicted score and a study streak">
+        <div class="blob"></div>
+        <div class="shot"><p class="tag">Promotion · 8 of 20</p><p>Buy a coffee this weekend, get a free cookie. What kind of promotion is this?</p>
+          <ul><li><i>A</i>Publicity</li><li class="on"><i>B</i>Sales promotion</li><li><i>C</i>Personal selling</li><li><i>D</i>Advertising</li></ul><span class="checkbtn">${check}Check Answer</span></div>
+        <div class="float score"><small>Predicted Score</small><b>82</b><small class="up">+14 points</small></div>
+        <div class="float streak"><b>12</b><small>Day Streak</small></div></div></section>
+    <section id="steps"><h2>Three steps to your next trophy.</h2><div class="steps">${STEPS.map(([t, d, art], i) => `<article><div class="pic" aria-hidden="true">${art}</div><div class="txt"><span>0${i + 1}</span><h3>${t}</h3><p>${d}</p></div></article>`).join('')}</div></section>
+    <section id="features"><h2>Everything in one place.</h2><div class="feats">${FEATURES.map(([t, d]) => `<div>${check}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
+    <section id="faq"><h2>Questions, answered.</h2><div class="faq">${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
+    <section class="last"><h2>Your next trophy starts here.</h2><p>${start}</p></section>
+    <footer>${logo()}<span>GetGlass. Not made or endorsed by DECA. Scores and streaks shown on this page are examples.</span></footer></div>`;
+  main.querySelectorAll('[data-to]').forEach(b => b.onclick = () => main.querySelector('#' + b.dataset.to).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }));
 }
 
 // Resolves with {email, admin} once someone is in, or with GUEST.
