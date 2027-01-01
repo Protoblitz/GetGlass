@@ -609,6 +609,7 @@ $('#theme').onclick = () => setTheme(isDark() ? 'light' : 'dark');
 function setSlim(on) { document.body.classList.toggle('slim', on); const b = $('#slim'); b.title = on ? 'Expand sidebar' : 'Collapse sidebar'; b.setAttribute('aria-label', b.title); }
 $('#slim').onclick = () => { const on = !document.body.classList.contains('slim'); setSlim(on); localStorage.setItem('study-slim', on ? '1' : ''); };
 setSlim(localStorage.getItem('study-slim') === '1'); nameTheme();
+document.querySelectorAll('#sections a').forEach(x => x.title = x.textContent.trim()); // the narrow bar shows only icons
 
 function bindStart() {
   document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => startSession({ mode: b.dataset.start, ia: b.dataset.ia || null, n: +b.dataset.n || 20 }));
