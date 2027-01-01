@@ -81,7 +81,7 @@ const device = me => ({ legacy: me.remembered === null, remember: me.remembered 
 const GONE = 'This challenge isn\'t there any more. Ask your friend for a new one.';
 const nickname = (v, max = 20) => { const s = String(v || '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, max).toWellFormed().trim(); if (!s) throw new Http(400, 'Type a name first.'); return s; };
 
-const USERNAME = /^[a-z0-9_]{3,20}$/, TAKEN = 'That username is taken.', KEPT = ['admin', 'getglass', 'owner', 'support'];
+const USERNAME = /^[a-z0-9_.]{3,20}$/, TAKEN = 'That username is taken.', KEPT = ['admin', 'getglass', 'owner', 'support'];
 
 // ---- Chapters. Only the advisor sees people, and only the summary each person's own site sends: never answers, never emails. ----
 const CHAPTER_MAX = 250, NO_CHAPTER = 'That chapter link doesn\'t work any more. Ask your advisor for a new one.';
@@ -142,7 +142,7 @@ const routes = {
   // An empty one gives it up.
   'POST /me/username': { async run({ me, body }) {
     const name = String(body.username ?? '').trim().replace(/^@/, '').toLowerCase();
-    if (name && !USERNAME.test(name)) throw new Http(400, 'Use 3 to 20 letters, numbers or underscores.');
+    if (name && !USERNAME.test(name)) throw new Http(400, 'Use 3 to 20 letters, numbers, periods or underscores.');
     if (KEPT.includes(name) && !me.is_admin) throw new Http(409, TAKEN);
     await limit('username:' + me.email, 10, 60, 'That\'s a lot of changes. Try again in an hour.');
     try { await query('update members set username = $2 where email = $1', [me.email, name || null]); } catch (e) { if (e.code === '23505') throw new Http(409, TAKEN); throw e; }
@@ -227,7 +227,7 @@ const routes = {
     }
     if (member?.google_sub === null) {
       // A school can recycle addresses. Require an existing session or an independently verified link.
-      const firstOwner = member.is_admin && !member.last_seen && sameInbox(process.env.ADMIN_EMAIL || '') === inbox;
+      const firstOwner = member.is_admin && !member.last_seen && (process.env.ADMIN_EMAIL || '').split(',').some(e => sameInbox(e.trim()) === inbox);
       const existingLogin = me?.email === member.email && me.remembered === null;
       if (!inbox.endsWith('@gmail.com') && !firstOwner && !existingLogin) {
         throw new Http(403, 'Verify your account from a browser where you are still signed in, or contact the site owner to recover your progress.');

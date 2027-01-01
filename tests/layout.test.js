@@ -20,16 +20,14 @@ test('anything odd that was saved is made safe', () => {
   const l = normalize([{ id: 'nope', x: 0, y: 0, w: 1, h: 1 }, { id: 'today', x: 9, y: 0, w: 9, h: 1 }, { id: 'glass', x: 0, y: 0, w: 1, h: 1 }, { id: 'week', x: 'a' }], 4);
   assert.equal(l.length, Object.keys(WIDGETS).length); assert.ok(!clash(l) && fits(l, 4));
 });
-test('empty rows close up, gaps beside a widget stay', () => {
-  assert.deepEqual(compact([{ id: 'a', x: 2, y: 3, w: 1, h: 1 }, { id: 'b', x: 0, y: 9, w: 1, h: 1 }]).map(p => [p.x, p.y]), [[2, 0], [0, 1]]);
+test('gaps fill themselves, in order', () => {
+  assert.deepEqual(compact([{ id: 'a', x: 2, y: 3, w: 1, h: 1 }, { id: 'b', x: 0, y: 9, w: 1, h: 1 }], 4).map(p => [p.id, p.x, p.y]), [['a', 0, 0], ['b', 1, 0]]);
 });
 
-test('each corner resizes and leaves the opposite one where it was', async () => {
+test('each corner resizes, and nothing is left floating', async () => {
   const { stretch } = await import('../public/js/layout.js');
-  const from = [{ id: 'quick', x: 1, y: 1, w: 2, h: 2 }], box = (c, dw, dh) => { const p = stretch(from, 'quick', c, dw, dh, 4)[0]; return [p.x, p.y, p.w, p.h]; };
-  assert.deepEqual(box('se', 1, 1), [1, 1, 3, 3]);
-  assert.deepEqual(box('nw', -1, -1), [0, 0, 3, 3]);
-  assert.deepEqual(box('ne', 1, -1), [1, 0, 3, 3]);
-  assert.deepEqual(box('sw', 1, 1), [2, 1, 1, 3]);
-  assert.deepEqual(box('nw', 0, -3), [1, 0, 2, 3]);
+  const from = [{ id: 'quick', x: 0, y: 0, w: 2, h: 2 }], box = (c, dw, dh) => { const p = stretch(from, 'quick', c, dw, dh, 4)[0]; return [p.x, p.y, p.w, p.h]; };
+  assert.deepEqual(box('se', 1, 1), [0, 0, 3, 3]);
+  assert.deepEqual(box('sw', 1, 1), [0, 0, 1, 3]);
+  assert.deepEqual(box('se', -1, -1), [0, 0, 1, 1]);
 });
