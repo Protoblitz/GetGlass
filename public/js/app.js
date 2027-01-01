@@ -27,6 +27,7 @@ import { measure, award, badge, TIERED, ONCE, SECRET } from './awards.js';
 import { predicted, recap, quickSize, whyCounts, piRows, WHY } from './insights.js';
 import { makePairs } from './pairs.js';
 import { makeSocial, whoCode } from './social.js';
+import { startTour } from './tour.js';
 import { makeSkills } from './skills.js';
 import { joinCode, makeChapter } from './chapter.js';
 import { makeRoleplay } from './roleplay.js';
@@ -237,8 +238,14 @@ async function boot() {
   for (const x of S.sessions.values()) if (!x.endedAt && x.queue) x.idx = resumeAt(x);
   const open = [...S.sessions.values()].filter(x => !x.endedAt && x.queue && x.queue.slice(x.idx).some(id => S.questions.has(id))).sort((a, b) => b.startedAt - a.startedAt)[0];
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
-  if (guest && !sessions().length) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
+  // Someone brand new is shown around first, once. An invite or a link to a page goes straight there.
+  const tour = !sessions().length && !S.meta.settings.toured && ['', '#home'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
+  if (guest && !sessions().length && !tour) { await GUESTS.start(); if (S.practice) return; } // the button opens the first question right away
   route();
+  if (tour) startTour({ last: guest ? 'Start Practicing' : 'Done', onEnd: () => {
+    S.meta.settings.toured = true; editMeta('settings', { toured: true });
+    if (guest && !sessions().length) GUESTS.start(); else main.focus({ preventScroll: true });
+  } });
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
 }
 

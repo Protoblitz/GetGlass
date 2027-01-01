@@ -56,7 +56,7 @@ const ok = m => console.log(`ok  [${part}] ` + m);
 const v1 = version(), v2 = version(d => { edit(d, 'index.html', '<html ', '<html data-v="2" '); edit(d, 'js/app.js', 'boot();\n', 'globalThis.V = 2; boot();\n'); });
 const off = part === 'off' && version(null, { OFFLINE: 'off' }), old = part === 'back' && process.argv[2] && version(null, {}, resolve(process.argv[2]));
 const browser = await chromium.launch(); const errors = [];
-const device = async () => { const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); const p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); if (process.env.TRACE) { const t0 = Date.now(); p.on('framenavigated', f => console.log(part, Date.now() - t0, 'nav', f.url())); p.on('load', () => console.log(part, Date.now() - t0, 'load')); } await p.goto(URL_); await signIn(p); return [c, p]; };
+const device = async () => { const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); const p = await c.newPage(); await c.addInitScript(() => { try { localStorage.setItem('study-tour', 'off'); } catch { /* a blank page has no storage */ } }); p.on('pageerror', e => errors.push(e.message)); if (process.env.TRACE) { const t0 = Date.now(); p.on('framenavigated', f => console.log(part, Date.now() - t0, 'nav', f.url())); p.on('load', () => console.log(part, Date.now() - t0, 'load')); } await p.goto(URL_); await signIn(p); return [c, p]; };
 const answer = async (page, n) => { for (let i = 0; i < n; i++) { await page.locator('.choice, [data-choice], .opt').first().click(); await page.keyboard.press('Enter'); await page.waitForTimeout(150); await page.keyboard.press('Enter'); await page.waitForTimeout(150); } };
 try {
   await serve(v1);

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { IAS } from '../public/js/model.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const U = localSite(), OUT = process.env.OUT, me = `extras${Date.now()}@example.com`, errors = [];
-const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage();
+const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); await c.addInitScript(() => { try { localStorage.setItem('study-tour', 'off'); } catch { /* a blank page has no storage */ } });
 p.on('pageerror', e => errors.push(e.stack)); p.setDefaultTimeout(8000);
 p.on('console', m => m.type() === 'error' && console.log(m.text()));
 const shot = async (n, full = true) => { if (OUT) await p.screenshot({ path: `${OUT}/${n}.png`, fullPage: full }); };

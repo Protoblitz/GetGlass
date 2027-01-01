@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const U = localSite(), OUT = process.env.OUT, t = Date.now(), errors = [], b = await chromium.launch();
 const person = async (w = 1280, h = 900, scheme = 'light') => {
-  const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errors.push(e.stack));
+  const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: OUT ? 2 : 1 }), p = await c.newPage(); p.setDefaultTimeout(8000); await c.addInitScript(() => { try { localStorage.setItem('study-tour', 'off'); } catch { /* a blank page has no storage */ } }); p.on('pageerror', e => errors.push(e.stack));
   // The sign-in page loads Google's script; the test doesn't depend on Google being reachable.
   await c.route('https://accounts.google.com/gsi/client', r => r.fulfill({ contentType: 'text/javascript', body: 'window.google={accounts:{id:{initialize(){},renderButton(){}}}}' }));
   p.calls = []; p.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) p.calls.push(`${r.method()} ${u.pathname}`); });
