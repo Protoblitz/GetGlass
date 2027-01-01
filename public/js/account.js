@@ -91,10 +91,13 @@ export function askSignIn() {
 }
 
 function signInPage(done) {
-  main.innerHTML = `<section class="signin">${logo()}<h1>Sign In</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Practice exam questions and review the explanations. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+  const plain = !joinCode() && !linkCode(); // an invite or a challenge has to be signed into, so there is nowhere else to offer
+  main.innerHTML = `<div class="gate"><section class="signin">${plain ? '<a class="back" href="#">← Back</a>' : ''}${logo()}<h1>Welcome to GetGlass</h1><p class="lead">${joinCode() ? 'Your advisor invited you to a chapter. Sign in to join.' : linkCode() ? 'A friend sent you a challenge: ten questions, same for both of you.' : 'Log in or sign up with Google. Your progress syncs across devices.'}</p>${isGuest() ? '<p class="muted">Your guest answers move into your account if it is new.</p>' : ''}
+    <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p>
     <label class="remember"><input type="checkbox" id="remember"> Remember me on this device and let me study offline</label>
     <p class="muted" id="privacy-note">Leave this off on shared computers. After an hour of inactivity, you’ll need to sign in again.</p>
-    <div id="gbtn"></div><p class="formmsg" id="signmsg" role="alert"></p></section>`;
+    ${plain && !isGuest() ? '<p class="alt"><a href="#try">Try 20 questions without an account</a></p>' : ''}</section>
+    <aside><h2>Your next trophy starts here.</h2><ul><li>Exam questions that bring back what you miss</li><li>Timed mock tests and roleplays</li><li>A plan built around your competition date</li></ul>${logo()}</aside></div>`;
   const remember = $('#remember');
   remember.onchange = () => {
     $('#privacy-note').textContent = remember.checked
