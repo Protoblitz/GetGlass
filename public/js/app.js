@@ -243,11 +243,21 @@ async function boot() {
   if (open && !open.paused && !S.practice && (!isTest(open) || location.hash === '#practice')) S.practice = { session: open, revealed: false, picked: null, conf: null, t0: Date.now() };
   // Someone brand new is shown around first, once. An invite or a link to a page goes straight there.
   const tour = !sessions().length && !S.meta.settings.toured && ['', '#home', '#sample'].includes(location.hash) && localStorage.getItem('study-tour') !== 'off';
-  if (guest && !sessions().length && !tour && !S.meta.settings.toured) { await GUESTS.start(); if (S.practice) return; } // without a tour, the button opens the first question right away
+  const asked = guest && !sessions().length && localStorage.getItem('study-start') === '1'; // came by "Start the 20 Questions"
+  if (!asked) localStorage.removeItem('study-start');
+  if (!tour && asked) { await startTwenty(); if (S.practice) return; }
+  else if (guest && !sessions().length && !tour && !S.meta.settings.toured) { await GUESTS.start(); if (S.practice) return; } // without a tour, a guest opens on a question
   if (location.hash === '#sample') history.replaceState(null, '', '#home');
   route();
-  if (tour) beginTour(() => main.focus({ preventScroll: true }));
+  if (tour) beginTour(() => { if (asked) startTwenty(); else main.focus({ preventScroll: true }); });
   if (was) toast(was === 'moved' ? 'Your guest answers are in your account now.' : "Your guest answers weren't added, because this account already has its own.");
+}
+
+// Twenty ICDC questions. A bank that doesn't say which those are gives a mixed twenty.
+async function startTwenty() {
+  localStorage.removeItem('study-start');
+  if (!questions().some(q => scorable(q) && examLevels(q).includes('ICDC'))) return GUESTS.start();
+  startSession({ mode: 'mixed', exam: ['ICDC'], n: 20, label: '20 ICDC questions' });
 }
 
 // ---- Onboarding: who you are, then the site, then your first question ----
